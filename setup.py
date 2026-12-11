@@ -5,7 +5,7 @@ with open("README.md", "r", encoding="utf-8") as fh:
 
 setup(
     name="letx",
-    version="1.0.0",
+    version="1.1.0",
     author="Gh0sT4n",
     author_email="darskevoid@gmail.com",
     description="CLI Tools - VUR Helper",
