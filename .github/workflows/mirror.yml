@@ -1,0 +1,31 @@
+name: Mirror to GitLab
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*' # Trigger saat ada tag versi baru
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Wajib 0 agar semua branch dan tag ter-clone
+
+      - name: Push to GitLab
+        env:
+          # Token ini harus diset di GitHub Secrets dengan nama GITLAB_TOKEN
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: |
+          # Ganti URL di bawah dengan URL GitLab milikmu
+          GITLAB_URL="https://oauth2:${GITLAB_TOKEN}@gitlab.com/src-t4n/Let-X.git"
+          
+          git remote add gitlab $GITLAB_URL
+          
+          # Push semua branch dan tag secara paksa (--force) agar GitLab selalu sama persis dengan GitHub
+          git push gitlab --all --force
+          git push gitlab --tags --force

@@ -1,0 +1,50 @@
+name: Validate & Test
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  test-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Check Version Match
+        run: |
+          # Mengambil versi dari pyproject.toml
+          PYPROJECT_VER=$(grep -Po '^version = "\K[^"]+' pyproject.toml)
+          # Mengambil versi dari setup.py
+          SETUP_VER=$(grep -Po 'version="\K[^"]+' setup.py)
+          
+          echo "📦 pyproject.toml version: $PYPROJECT_VER"
+          echo "📦 setup.py version: $SETUP_VER"
+          
+          if [ "$PYPROJECT_VER" != "$SETUP_VER" ]; then
+            echo "❌ ERROR: Version mismatch! pyproject.toml ($PYPROJECT_VER) != setup.py ($SETUP_VER)"
+            exit 1
+          fi
+          
+          if [ -z "$PYPROJECT_VER" ]; then
+             echo "❌ ERROR: Could not find version in pyproject.toml"
+             exit 1
+          fi
+
+          echo "✅ Versions match: $PYPROJECT_VER"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run Pytest
+        run: |
+          pytest tests/ -v
