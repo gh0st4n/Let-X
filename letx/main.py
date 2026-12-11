@@ -17,7 +17,7 @@ from letx.src.config import *
 from letx.src.utility import *
 from letx.src.cmd import *
 
-# Version information
+# Informasi versi
 __version__ = "1.0.0"
 
 def main():
@@ -35,7 +35,7 @@ Examples:
         """
     )
     
-    # Add version argument
+    # Menambahkan argumen versi
     parser.add_argument(
         '-v', '--version',
         action='version',
@@ -52,15 +52,15 @@ Examples:
     # letx get <pkgname>
     parser_get = subparsers.add_parser(
         "get",
-        help="Retrieving package template",
-        description="Download Void Linux template for a specific package"
+        help="Retrieve package template and files",
+        description="Download Void Linux template and related files for a specific package"
     )
     parser_get.add_argument("pkg_name", help="Package Name")
 
     # letx search <query>
     parser_search = subparsers.add_parser(
         "search",
-        help="Searching for a package (name/description/category)",
+        help="Search for a package (name/description/category)",
         description="Search packages by name, description, or category"
     )
     parser_search.add_argument("query", help="Search keywords")
@@ -68,7 +68,7 @@ Examples:
     # letx update [pkg_name]
     parser_update = subparsers.add_parser(
         "update",
-        help="Update database or template package",
+        help="Update database or package template",
         description="Update VUR database or download latest template for a package"
     )
     parser_update.add_argument(
@@ -81,7 +81,7 @@ Examples:
     # letx info <pkg_name>
     parser_info = subparsers.add_parser(
         "info",
-        help="Displaying detailed package information",
+        help="Display detailed package information",
         description="Show detailed information about a package including dependencies"
     )
     parser_info.add_argument("pkg_name", help="Package Name")
@@ -92,10 +92,10 @@ Examples:
         parser.print_help()
         sys.exit(0)
 
-    # Ensure directories exist
+    # Memastikan direktori sudah ada
     ensure_dirs()
 
-    # Execute command
+    # Eksekusi perintah
     if args.command == "get":
         cmd_get(args.pkg_name)
     elif args.command == "search":

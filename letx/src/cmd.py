@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-from letx.src.config import BASE_URL, DB_DIR, JSON_FILES, CONFIG_DIR
-from letx.src.utility import ensure_dirs, fetch_url, load_json, find_package, parse_template, format_dependencies
+from letx.src.config import BASE_URL, DB_DIR, JSON_FILES, CONFIG_DIR, API_URL
+from letx.src.utility import (
+    ensure_dirs, fetch_url, load_json, find_package, 
+    parse_template, format_dependencies, download_github_dir
+)
 
 def cmd_update_db():
-    """Function: letx update (Updates the JSON database)"""
+    """Fungsi: letx update (Memperbarui database JSON)"""
     print("🗘 Updating VUR database...")
     ensure_dirs()
     for filename in JSON_FILES:
@@ -15,29 +18,30 @@ def cmd_update_db():
     print("✔ Database successfully updated!")
 
 def cmd_update_pkg(pkg_name):
-    """Function: letx update <pkg_name> (Update template package)"""
+    """Fungsi: letx update <pkg_name> (Memperbarui paket template dan file terkait)"""
     pkg = find_package(pkg_name)
     if not pkg:
         print(f"✗ Package '{pkg_name}' not found in the database")
         return
     
     path = pkg.get("path")
-    template_url = f"{BASE_URL}/{path}/template"
-    local_path = CONFIG_DIR / path / "template"
+    api_url = f"{API_URL}/{path}"
+    local_dir = CONFIG_DIR / path
     
-    local_path.parent.mkdir(parents=True, exist_ok=True)
-    print(f"🗘 Updating template for '{pkg_name}'...")
-    content = fetch_url(template_url)
-    with open(local_path, 'w', encoding='utf-8') as f:
-        f.write(content)
-    print(f"✔ Template '{pkg_name}' has been successfully updated at: {local_path}")
+    local_dir.mkdir(parents=True, exist_ok=True)
+    print(f"🗘 Updating package '{pkg_name}' (fetching template, files & patches)...")
+    
+    # Memanggil fungsi rekursif untuk mengunduh semua isi folder
+    download_github_dir(api_url, local_dir)
+    
+    print(f"✔ Package '{pkg_name}' has been successfully updated at: {local_dir}")
 
 def cmd_get(pkg_name):
-    """Function: letx get <pkg_name> (Retrieves a package template)"""
+    """Fungsi: letx get <pkg_name> (Mengambil file dan template paket)"""
     cmd_update_pkg(pkg_name)
 
 def cmd_search(query):
-    """Function: letx search <query> (Searches by name, description, or category)"""
+    """Fungsi: letx search <query> (Mencari berdasarkan nama, deskripsi, atau kategori)"""
     packages = load_json("packages.json")
     query = query.lower()
     results = []
@@ -67,17 +71,19 @@ def cmd_search(query):
         print(f"\n... and {len(results) - 20} other packages.")
 
 def cmd_info(pkg_name):
-    """Function: letx info <pkg_name> (Displays detailed package information)"""
+    """Fungsi: letx info <pkg_name> (Menampilkan informasi detail paket)"""
     pkg = find_package(pkg_name)
     if not pkg:
         print(f"✗ Package '{pkg_name}' not found in database.")
         return
         
     path = pkg.get("path")
-    local_template = CONFIG_DIR / path / "template"
+    local_pkg_dir = CONFIG_DIR / path
+    local_template = local_pkg_dir / "template"
     
-    if not local_template.exists():
-        print(f" Local template not found. Downloading template '{pkg_name}' first...")
+    # Memeriksa apakah folder paket sudah ada secara keseluruhan
+    if not local_pkg_dir.exists() or not local_template.exists():
+        print(f" Local package files not found. Downloading '{pkg_name}' first...")
         cmd_get(pkg_name)
         
     try:
