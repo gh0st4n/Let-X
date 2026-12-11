@@ -1,4 +1,4 @@
-name: Automated Release
+name: Automated Release (GitHub & GitLab)
 
 on:
   push:
@@ -15,12 +15,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # Penting agar bisa membaca semua tag
+          fetch-depth: 0
 
       - name: Extract Version
         id: get_version
         run: |
-          # Ambil versi dari pyproject.toml
+          # Mengambil versi dari pyproject.toml
           VERSION=$(grep -Po '^version = "\K[^"]+' pyproject.toml)
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           echo "Extracted version: $VERSION"
@@ -44,6 +44,7 @@ jobs:
           git tag -a "v${{ env.VERSION }}" -m "Release v${{ env.VERSION }}"
           git push origin "v${{ env.VERSION }}"
 
+      # 1. BUAT RELEASE DI GITHUB
       - name: Create GitHub Release
         if: env.SKIP_RELEASE == 'false'
         uses: softprops/action-gh-release@v2
@@ -53,3 +54,26 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: false
+
+      # 2. BUAT RELEASE DI GITLAB (Via API)
+      - name: Create GitLab Release
+        if: env.SKIP_RELEASE == 'false'
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: |
+          # Ganti URL di bawah ini sesuai dengan path GitLab kamu (ganti '/' menjadi '%2F')
+          # Contoh saat ini: src-t4n/Let-X -> src-t4n%2FLet-X
+          GITLAB_PROJECT_ID="src-t4n%2FLet-X"
+          GITLAB_API="https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/releases"
+          
+          echo "🚀 Creating GitLab Release for v${{ env.VERSION }}..."
+          
+          curl --request POST \
+            --header "PRIVATE-TOKEN: ${GITLAB_TOKEN}" \
+            --header "Content-Type: application/json" \
+            --data '{
+              "name": "Let-X v${{ env.VERSION }}",
+              "tag_name": "v${{ env.VERSION }}",
+              "description": "Automated release mirrored from GitHub. See GitHub releases for full changelog."
+            }' \
+            "${GITLAB_API}"
