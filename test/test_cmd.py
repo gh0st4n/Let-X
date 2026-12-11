@@ -29,4 +29,4 @@ def test_cmd_search_not_found(mock_print, mock_load_json):
     cmd_search("nonexistent-package")
     
     # Memastikan pesan "No packages match" dicetak
-    mock_print.assert_any_call("🔍 No packages match 'nonexistent-package'.")
+    mock_print.assert_any_call("🔍︎ No packages match 'nonexistent-package'.")
