@@ -18,14 +18,11 @@ jobs:
 
       - name: Push to GitLab
         env:
-          # Token ini harus diset di GitHub Secrets dengan nama GITLAB_TOKEN
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
         run: |
-          # Ganti URL di bawah dengan URL GitLab milikmu
-          GITLAB_URL="https://oauth2:${GITLAB_TOKEN}@gitlab.com/src-t4n/Let-X.git"
-          
+          GITLAB_URL="https://oauth2:${GITLAB_TOKEN}@gitlab.com/src-t4n/let-x.git"
           git remote add gitlab $GITLAB_URL
           
-          # Push semua branch dan tag secara paksa (--force) agar GitLab selalu sama persis dengan GitHub
-          git push gitlab --all --force
-          git push gitlab --tags --force
+          # Hapus --force. Gunakan refspec eksplisit untuk push branch dan tag.
+          # Simbol '+' di depan refspec mengizinkan update (force) pada branch yang ditentukan.
+          git push gitlab '+refs/remotes/origin/*:refs/heads/*' --tags
