@@ -1,4 +1,4 @@
-name: Automated Release (GitHub & GitLab)
+name: Automated Release
 
 on:
   push:
@@ -20,19 +20,15 @@ jobs:
       - name: Extract Version
         id: get_version
         run: |
-          # Mengambil versi dari pyproject.toml
           VERSION=$(grep -Po '^version = "\K[^"]+' pyproject.toml)
           echo "VERSION=$VERSION" >> $GITHUB_ENV
-          echo "Extracted version: $VERSION"
 
       - name: Check if Tag Exists
         id: check_tag
         run: |
           if git rev-parse "v${{ env.VERSION }}" >/dev/null 2>&1; then
-            echo "Tag v${{ env.VERSION }} already exists. Skipping release."
             echo "SKIP_RELEASE=true" >> $GITHUB_ENV
           else
-            echo "Tag v${{ env.VERSION }} does not exist. Proceeding with release."
             echo "SKIP_RELEASE=false" >> $GITHUB_ENV
           fi
 
@@ -44,7 +40,7 @@ jobs:
           git tag -a "v${{ env.VERSION }}" -m "Release v${{ env.VERSION }}"
           git push origin "v${{ env.VERSION }}"
 
-      # 1. BUAT RELEASE DI GITHUB
+      # 1. BUAT RILIS DI GITHUB
       - name: Create GitHub Release
         if: env.SKIP_RELEASE == 'false'
         uses: softprops/action-gh-release@v2
@@ -52,17 +48,14 @@ jobs:
           tag_name: "v${{ env.VERSION }}"
           name: "Let-X v${{ env.VERSION }}"
           generate_release_notes: true
-          draft: false
-          prerelease: false
 
-      # 2. BUAT RELEASE DI GITLAB (Via API)
+      # 2. BUAT RILIS DI GITLAB (MENGGUNAKAN API)
       - name: Create GitLab Release
         if: env.SKIP_RELEASE == 'false'
         env:
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
         run: |
-          # Ganti URL di bawah ini sesuai dengan path GitLab kamu (ganti '/' menjadi '%2F')
-          # Contoh saat ini: src-t4n/Let-X -> src-t4n%2FLet-X
+          # Path proyek di URL-encode ( / menjadi %2F )
           GITLAB_PROJECT_ID="src-t4n%2FLet-X"
           GITLAB_API="https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/releases"
           
@@ -74,6 +67,6 @@ jobs:
             --data '{
               "name": "Let-X v${{ env.VERSION }}",
               "tag_name": "v${{ env.VERSION }}",
-              "description": "Automated release mirrored from GitHub. See GitHub releases for full changelog."
+              "description": "Automated release mirrored from GitHub."
             }' \
             "${GITLAB_API}"
