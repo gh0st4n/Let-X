@@ -181,3 +181,11 @@ No real backend files, packages, builds, or host state were changed.
 ## 9. Next Step
 
 Phase 5 is complete. Stop and wait for explicit approval before Phase 6.
+
+## 10. Re-validation (2027-01-01)
+
+- `python3 -m unittest discover -s tests`: 103 tests passed.
+- `python3 -m compileall -q letx/src letx/main.py letx/__init__.py`: passed.
+- Backend root remains `./letx/backend/`; `xbps-src` is executable and core files (`common/shlibs`, `etc/defaults.conf`, `etc/defaults.virtual`, `srcpkgs/base-files/template`) are present.
+- `bash -n setup.sh`: passed; Python syntax compile for `setup`: passed; both `--help` commands exit 0.
+- The installer rewrite uses the existing backend build style file `letx/backend/common/build-style/python3-pep517.sh` as its reference but does not modify backend files. No package build or real `xbps-src` operation was run.

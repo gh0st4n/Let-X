@@ -25,6 +25,13 @@ cd letx
 uv tool install .
 ```
 
+**Instalasi (sistem, PEP 517):**
+```bash
+./setup.sh              # wajib root; meminta password sudo jika dijalankan sebagai user
+./setup                 # installer Python, perilaku sama
+```
+Kedua skrip mengikuti build style `python3-pep517`: membangun wheel dengan `python3 -m build --no-isolation --wheel` lalu memasangnya dengan `python3 -m installer --destdir / --no-compile-bytecode`. Build tool yang belum ada (`python3-build`, `python3-installer`, `python3-setuptools`, `python3-wheel`) dipasang lewat `xbps-install` bila diperlukan.
+
 **Penggunaan Dasar:**
 ```bash
 letx -Sy                   # Sinkronisasi metadata repositori

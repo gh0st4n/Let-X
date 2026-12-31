@@ -4,7 +4,7 @@
 - **Date:** 2026-12-30
 - **Status:** Complete with notes
 - **Backend root:** `./letx/backend/` (not changed)
-- **Report path:** `./Freebuff/Report/Phase2.md`
+- **Report path:** `./Freebuff/Report-LetX/Phase2.md`
 
 ## 1. Summary
 
@@ -126,8 +126,8 @@ The process exits with status 1. The invalid file stays unchanged.
 - The database default moves from `~/.config/letx/db/` to `~/.config/letx/conf/db/`.
 - On startup, `ensure_dirs()` calls `migrate_legacy_database()`. Missing JSON files from the old directory are copied to the new directory. Existing files in the new directory are not overwritten. The old directory is not deleted.
 - The template directory default remains `~/.config/letx`, so existing downloaded category folders remain in place.
-- The installer `setup.sh` now creates `~/.config/letx/conf/db`, `~/.config/letx/add-pkgs`, `~/.cache/letx`, and category folders instead of `~/.config/letx/db`.
-- Python requirement is raised from `>=3.10` to `>=3.11` in `pyproject.toml`, `setup.py`, and `setup.sh`, because the implementation uses standard-library `tomllib` and adds no new dependency.
+- Current installer note (2027-01-01): `setup.sh` and `setup` now use the `python3-pep517` build style and require root. They do not pre-create configuration directories; `ensure_dirs()` creates the configured directories on the first command that needs configuration.
+- Python requirement is raised from `>=3.10` to `>=3.11` in `pyproject.toml`, `setup.py`, `setup.sh`, and `setup`, because the implementation uses standard-library `tomllib` and adds no new dependency.
 - Version `1.1.0` is now declared in `letx/__init__.py`, imported by `letx/main.py`, and used in the default config metadata and HTTP User-Agent.
 - Old module constants `BASE_URL`, `API_URL`, `CONFIG_DIR`, `DB_DIR`, `CATEGORIES`, and `JSON_FILES` were removed. Internal modules were updated to use `Config` attributes. External code that imported those constants must migrate to `load_config()`.
 
@@ -145,12 +145,12 @@ The project root was already dirty before Phase 2. The list below describes chan
 | `letx/letx.conf` | Replaced malformed content with valid default TOML example. |
 | `pyproject.toml` | Raised `requires-python` to `>=3.11`. |
 | `setup.py` | Raised `python_requires` to `>=3.11`. |
-| `setup.sh` | Raised Python requirement, creates new database/cache/external directories. |
+| `setup.sh` | Raised Python requirement in Phase 2; later replaced by the PEP 517 installer that requires root. The current scripts do not pre-create configuration directories. |
 | `README.md`, `README-ID.md` | Documented TOML configuration, new paths, migration, and Python requirement. |
 | `vdocs/EN/USER.md`, `vdocs/ID/USER.md` | Updated database path, configuration directory layout, and migration behavior. |
 | `vdocs/EN/DEV.md`, `vdocs/ID/DEV.md` | Updated config module role, API, path rules, version requirement, and removed plaintext token advice. |
 | `tests/test_config.py` | Added 14 configuration tests using `unittest`, runnable without installing `pytest`. |
-| `Freebuff/Report/Phase2.md` | This report. |
+| `Freebuff/Report-LetX/Phase2.md` | This report. |
 
 ## 8. Tests and Results
 
@@ -249,3 +249,11 @@ No dependencies were installed. No package builds were run. No network calls wer
 - No package build or host change was performed.
 
 Phase 2 is complete with the limitations above. Stop and wait for explicit approval before Phase 3.
+
+## 11. Re-validation (2027-01-01)
+
+- `python3 -m unittest discover -s tests`: 103 tests passed (the full suite now uses `unittest`; the earlier `pytest` limitation no longer applies).
+- `python3 -m compileall -q letx/src letx/main.py letx/__init__.py`: passed.
+- `bash -n setup.sh`: passed; Python syntax compile for `setup`: passed.
+- `./setup.sh --help` and `./setup --help`: exit 0.
+- Current installer scripts (`setup.sh`, `setup`) use `python3 -m build --no-isolation --wheel` and `python3 -m installer --destdir / --no-compile-bytecode`, require root, and re-run through `sudo` when started as a normal user. Actual installation was not executed.

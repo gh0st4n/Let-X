@@ -4,7 +4,7 @@
 - **Date:** 2026-12-30
 - **Status:** Complete with notes
 - **Backend root:** `./letx/backend/` (not changed)
-- **Report path:** `./Freebuff/Report/Phase3.md`
+- **Report path:** `./Freebuff/Report-LetX/Phase3.md`
 
 ## 1. Summary
 
@@ -30,7 +30,7 @@ The following sources were used:
 
 - `Freebuff/LetX.md`, sections 4 (CLI Restructuring), 7 (XBPS-SRC Backend Integration), 12 (Security & Code Quality), and 14 (Phase 3).
 - `Freebuff/PROMPT/PHASE3.md`.
-- `Freebuff/Report/Phase2.md`.
+- `Freebuff/Report-LetX/Phase2.md`.
 - `Freebuff/Report-LetX/Phase1.md`, especially the CLI section that identified:
   - missing short/long options;
   - multi-character `-Sy` and `-xs` options needing explicit tests;
@@ -131,7 +131,7 @@ Argparse-generated usage errors already use exit code 2; the CLI returns that co
 | `README.md`, `README-ID.md` | Updated quick-start commands and feature note. |
 | `vdocs/EN/USER.md`, `vdocs/ID/USER.md` | Updated workflows, command tables, list/xbps-src usage, and exit codes. |
 | `vdocs/EN/DEV.md`, `vdocs/ID/DEV.md` | Updated architecture, module table, CLI/exit-code contract, subprocess security, project structure, and test commands. |
-| `Freebuff/Report/Phase3.md` | This report. |
+| `Freebuff/Report-LetX/Phase3.md` | This report. |
 
 `letx/src/config.py`, `letx/letx.conf`, `pyproject.toml`, `setup.py`, `setup.sh`, and `letx/__init__.py` were not changed in Phase 3.
 
@@ -269,3 +269,12 @@ Temporary-HOME CLI smoke checks:
 - No package builds or host changes were performed.
 
 Phase 3 is complete with the limitations above. Stop and wait for explicit approval before Phase 4.
+
+## 11. Re-validation (2027-01-01)
+
+- `python3 -m unittest discover -s tests`: 103 tests passed (full suite).
+- `python3 -m compileall -q letx/src letx/main.py letx/__init__.py`: passed.
+- `PYTHONPATH=. python3 letx/main.py --help`: exit 0; `PYTHONPATH=. python3 letx/main.py --version`: `Let-X 1.1.0`, exit 0.
+- `bash -n setup.sh`: passed; Python syntax compile for `setup`: passed.
+- `./setup.sh --help` and `./setup --help`: exit 0.
+- The CLI contract from this phase is unchanged.

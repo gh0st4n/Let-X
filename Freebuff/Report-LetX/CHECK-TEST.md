@@ -3,16 +3,17 @@
 ## 1. Gambaran Umum Pengujian
 
 - **Tujuan:** Memverifikasi seluruh fitur Let-X yang telah diimplementasikan sebelum rilis.
-- **Status:** Pengembangan selesai hingga Fase 8; 103 pengujian otomatis lulus; belum ada build atau instalasi paket yang dilakukan.
+- **Status:** Pengembangan selesai hingga Fase 8; 103 pengujian otomatis lulus; skrip instalasi `setup.sh` dan `setup` tersedia, tetapi build wheel dan instalasi sistem belum diverifikasi.
 - **Lingkungan:** Void Linux atau host yang kompatibel, Python 3.11+, backend `xbps-src`, akses jaringan untuk pengujian langsung (*live*).
-- **Izin:** Pengguna normal untuk sebagian besar pengujian; root atau VM sekali pakai hanya untuk pengujian destruktif/backend.
-- **Keterbatasan:** Pengujian repositori langsung bergantung pada jaringan dan batas laju (*rate limit*) GitHub. Tidak ada hasil pengujian yang diklaim lulus.
+- **Izin:** Pengguna normal untuk sebagian besar pengujian; root atau VM sekali pakai untuk pengujian backend, instalasi, dan operasi destruktif.
+- **Keterbatasan:** Pengujian repositori langsung bergantung pada jaringan dan batas laju (*rate limit*) GitHub. Instalasi sistem membutuhkan root dan build wheel. Tidak ada hasil pengujian yang diklaim lulus.
 
 ## 2. Persiapan Pra-Pengujian
 
 - Wajib: Python 3.11+, checkout proyek, `./letx/backend/`, direktori home pengujian sementara.
 - Wajib untuk pengujian backend: file eksekusi `./letx/backend/xbps-src`.
-- Opsional: akses jaringan, VM sekali pakai, dependensi build `xbps-src` asli.
+- Wajib untuk pengujian instalasi: VM sekali pakai atau akses root, `xbps-install`, dan `python3-build`, `python3-installer`, `python3-setuptools`, `python3-wheel` (atau akses jaringan agar skrip memasangnya).
+- Opsional: akses jaringan, dependensi build `xbps-src` asli.
 - Cadangan: salin `~/.config/letx`, `~/.cache/letx`, dan root proyek sebelum pengujian destruktif.
 
 ## 3. Verifikasi Lingkungan Pengujian
@@ -28,8 +29,13 @@
 **Perintah:** `python3 --version`  
 **Hasil yang Diharapkan:** Python 3.11 atau lebih baru.  
 **Hasil Aktual:**  
-**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Status:** [*] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
 **Catatan:**
+```
+┌──> [ gh0st4n @ Gh0sT4n ] <<|= user =|>> [ Fri Jan 01 ] [ Let-X_Dev ]
+└[T4n OS]->> python3 --version
+Python 3.14.10
+```
 
 ### TEST-002 — Impor proyek
 **Kategori:** Environment  
@@ -41,8 +47,15 @@
 **Perintah:** `PYTHONPATH=. python3 letx/main.py --version`  
 **Hasil yang Diharapkan:** Mencetak `Let-X 1.1.0`.  
 **Hasil Aktual:**  
-**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Status:** [*] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
 **Catatan:**
+```
+┌──> [ gh0st4n @ Gh0sT4n ] <<|= user =|>> [ Fri Jan 01 ] [ Let-X_Dev ]
+└[T4n OS]->> PYTHONPATH=. python3 letx/main.py --version
+Let-X 1.1.0
+
+ -> 2.0.0
+```
 
 ### TEST-003 — File eksekusi backend
 **Kategori:** Environment  
@@ -54,8 +67,13 @@
 **Perintah:** `test -x ./letx/backend/xbps-src && echo OK`  
 **Hasil yang Diharapkan:** Mencetak `OK`.  
 **Hasil Aktual:**  
-**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Status:** [*] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
 **Catatan:**
+```
+┌──> [ gh0st4n @ Gh0sT4n ] <<|= user =|>> [ Fri Jan 01 ] [ Let-X_Dev ]
+└[T4n OS]->> test -x ./letx/backend/xbps-src && echo OK
+OK
+```
 
 ## 4. Pengujian CLI
 
@@ -810,6 +828,95 @@
 **Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
 **Catatan:**
 
+### TEST-113 — Instalasi sistem dengan setup.sh (PEP 517)
+**Kategori:** End-to-End  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi `setup.sh` membangun wheel dengan `python3-pep517` dan memasang Let-X.  
+**Prasyarat:** VM sekali pakai atau akses root, checkout proyek, Python 3.11+, `xbps-install` atau tool build sudah terpasang.  
+**Prosedur Pengujian:**
+1. Jalankan dari root repositori: `./setup.sh --install`.
+2. Amati permintaan password `sudo` bila dijalankan sebagai user biasa.
+3. Verifikasi perintah `letx` dan versinya.  
+**Perintah:** `./setup.sh --install`  
+**Hasil yang Diharapkan:** Wheel dibangun dengan `python3 -m build --no-isolation --wheel`, dipasang dengan `python3 -m installer --destdir / --no-compile-bytecode`, lalu `letx --version` mencetak `Let-X 1.1.0` dan exit 0.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:** Memerlukan VM/root; jangan uji instalasi pada host utama tanpa rencana pemulihan.
+
+### TEST-114 — Instalasi sistem dengan setup (Python)
+**Kategori:** End-to-End  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi skrip Python `setup` melakukan instalasi yang sama.  
+**Prasyarat:** VM sekali pakai atau akses root, checkout proyek, Python 3.11+.  
+**Prosedur Pengujian:**
+1. Jalankan dari root repositori: `./setup --install`.
+2. Amati permintaan password `sudo` bila dijalankan sebagai user biasa.
+3. Verifikasi `command -v letx` dan `letx --version`.  
+**Perintah:** `./setup --install`  
+**Hasil yang Diharapkan:** Build wheel dan instalasi berhasil dengan perintah PEP 517 yang sama; `letx --version` mencetak `Let-X 1.1.0` dan exit 0.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:** Memerlukan VM/root.
+
+### TEST-115 — Perilaku root dan password installer
+**Kategori:** End-to-End  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi skrip menjalankan ulang dirinya sebagai root dan meminta password saat dijalankan sebagai user biasa.  
+**Prasyarat:** VM sekali pakai, user normal dengan `sudo`, checkout proyek.  
+**Prosedur Pengujian:**
+1. Jalankan `./setup.sh` tanpa argumen sebagai user normal.
+2. Batalkan permintaan password dan pastikan tidak ada perubahan sistem.
+3. Jalankan `./setup` tanpa argumen sebagai user normal, lalu ulangi.
+4. Dengan password yang benar, pastikan aksi default adalah instalasi.  
+**Perintah:** `./setup.sh` atau `./setup`  
+**Hasil yang Diharapkan:** Muncul pesan bahwa root diperlukan dan prompt password `sudo`; pembatalan tidak mengubah sistem; autentikasi menjalankan instalasi sebagai root.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:** Uji hanya di VM sekali pakai.
+
+### TEST-116 — Pemasangan otomatis build tool PEP 517
+**Kategori:** End-to-End  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi `xbps-install` dipakai saat build tool belum tersedia.  
+**Prasyarat:** VM sekali pakai dengan `xbps-install`, jaringan, dan salah satu dari `python3-build`, `python3-installer`, `python3-setuptools`, atau `python3-wheel` sengaja belum terpasang.  
+**Prosedur Pengujian:**
+1. Di VM, hapus salah satu build tool (misalnya `python3-build`).
+2. Jalankan `./setup.sh --install` sebagai root.
+3. Amati pesan dan pemasangan paket, lalu verifikasi instalasi.  
+**Perintah:** `./setup.sh --install`  
+**Hasil yang Diharapkan:** Skrip menjalankan `xbps-install -Sy python3-build python3-installer python3-setuptools python3-wheel`, lalu build dan instalasi berhasil.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:** Operasi ini mengubah paket sistem; wajib VM sekali pakai.
+
+### TEST-117 — Uninstalasi melalui setup.sh atau setup
+**Kategori:** End-to-End  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi uninstall hanya menghapus file Let-X yang tercatat di `RECORD`.  
+**Prasyarat:** Let-X terpasang melalui `setup.sh` atau `setup` di VM/root.  
+**Prosedur Pengujian:**
+1. Jalankan `./setup.sh --uninstall` atau `./setup --uninstall`.
+2. Periksa `command -v letx` dan file konfigurasi `~/.config/letx`.  
+**Perintah:** `./setup.sh --uninstall`  
+**Hasil yang Diharapkan:** File yang tercatat di `RECORD` dihapus, perintah `letx` tidak lagi ditemukan, `~/.config/letx` tetap ada, dan exit code 0.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:** Memerlukan VM/root.
+
+### TEST-118 — Uninstalasi dengan clean-config
+**Kategori:** End-to-End  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi `--clean-config` menghapus direktori konfigurasi pengguna.  
+**Prasyarat:** Let-X terpasang dan `~/.config/letx` berisi konfigurasi/template di VM/root.  
+**Prosedur Pengujian:**
+1. Jalankan `./setup.sh --uninstall --clean-config` atau `./setup --uninstall --clean-config`.
+2. Periksa keberadaan `~/.config/letx`.  
+**Perintah:** `./setup.sh --uninstall --clean-config`  
+**Hasil yang Diharapkan:** Paket dihapus, direktori `~/.config/letx` dihapus, dan exit code 0.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:** Memerlukan VM/root.
+
 ## 14. Pengujian Regresi
 
 ### TEST-120 — Regresi dependensi N/A
@@ -852,5 +959,5 @@
 | Error Handling | 4 |  |  |  |
 | Security | 5 |  |  |  |
 | Performance | 3 |  |  |  |
-| End-to-End | 3 |  |  |  |
+| End-to-End | 9 |  |  |  |
 | Regression | 2 |  |  |  |

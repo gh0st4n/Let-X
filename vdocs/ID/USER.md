@@ -2,6 +2,24 @@
 
 Let-X adalah alat CLI (Command Line Interface) ringan yang dirancang sebagai pembantu untuk Void User Repository (VUR). Alat ini mencari metadata binary resmi Void, source template VUR, dan repositori source eksternal terkonfigurasi, menampilkan informasi paket, dan mengunduh source template.
 
+## Instalasi
+
+Instalasi sistem memakai build style `python3-pep517` dan wajib root. Jalankan salah satu perintah berikut dari root repositori:
+
+```bash
+./setup.sh
+./setup
+```
+
+Jika dijalankan sebagai user biasa, skrip meminta password melalui `sudo` lalu menjalankan ulang dirinya sebagai root. Skrip membangun wheel dengan `python3 -m build --no-isolation --wheel` dan memasangnya dengan `python3 -m installer --destdir / --no-compile-bytecode`.
+
+Kebutuhan:
+- Void Linux atau distribusi kompatibel dengan XBPS.
+- Python 3.11 atau lebih baru.
+- `python3-build`, `python3-installer`, `python3-setuptools`, dan `python3-wheel`. Skrip memasang paket yang belum ada dengan `xbps-install -Sy` bila `xbps-install` tersedia.
+
+Kedua skrip menerima `--install` (default), `--uninstall`, `--clean-config` (bersama `--uninstall`), dan `--help`.
+
 ## Gambaran Alur Kerja (Workflow)
 
 Memahami cara kerja Let-X akan membantumu menggunakan alat ini secara efisien. Berikut adalah alur kerja umum dari terminalmu:
@@ -147,11 +165,13 @@ Prioritas pencarian memakai `[resolver] priority` (default: `void_repo`, `vur`, 
 Untuk menghapus Let-X dari sistemmu:
 ```bash
 ./setup.sh --uninstall
+./setup --uninstall
 ```
 
 Jika kamu juga ingin menghapus database dan template yang sudah diunduh (`~/.config/letx`), gunakan:
 ```bash
 ./setup.sh --uninstall --clean-config
+./setup --uninstall --clean-config
 ```
 
 ---

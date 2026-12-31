@@ -117,3 +117,10 @@ No network access, repository sync, build, or installation was performed.
 ## 10. Next Step
 
 Phase 6 is complete. Stop and wait for explicit approval before Phase 7.
+
+## 11. Re-validation (2027-01-01)
+
+- `python3 -m unittest discover -s tests`: 103 tests passed.
+- `python3 -m compileall -q letx/src letx/main.py letx/__init__.py`: passed.
+- `bash -n setup.sh`: passed; Python syntax compile for `setup`: passed; both `--help` commands exit 0.
+- Resolver behavior and limitations from this phase are unchanged.

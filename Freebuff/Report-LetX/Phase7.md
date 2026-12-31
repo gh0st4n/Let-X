@@ -1,7 +1,7 @@
 # Let-X Phase 7 — Integration Testing Report
 
 - **Phase:** 7 — Integration Testing
-- **Date:** 2026-12-31
+- **Date:** 2027-01-01
 - **Status:** Complete with notes
 - **Report path:** `./Freebuff/Report-LetX/Phase7.md`
 
@@ -18,6 +18,7 @@ The following areas were exercised:
 7. Dependency parsing and graph resolution.
 8. Sample template parsing for `mcpelauncher` and `mcpelauncher-ui`.
 9. Offline/error behavior where practical.
+10. Installer syntax and help output for `setup.sh` and `setup`.
 
 ## 2. Environment
 
@@ -38,6 +39,9 @@ The following areas were exercised:
 | Temporary backend validation/materialization smoke test | Pass |
 | Dependency graph smoke test | Pass |
 | Sample template parse/materialization test | Pass |
+| `bash -n setup.sh` | Pass |
+| Python syntax compile for `setup` | Pass |
+| `./setup.sh --help` and `./setup --help` | Pass, exit 0 |
 
 ## 4. End-to-End Scenario: `mcpelauncher-ui`
 
@@ -70,11 +74,13 @@ Results:
 | Live search/info/get against configured repositories | No user database/cache exists and no network was used. |
 | Real backend build (`xbps-src`) | Explicitly out of scope; no package build or installation performed. |
 | Permission-error and timeout system tests | Covered by unit-level subprocess tests; not repeated against host paths. |
+| Actual `./setup.sh` or `./setup` wheel build/install | Requires root and a package build; not executed without explicit approval. |
 
 ## 7. Regression Test Result
 
 - Full suite: 103 tests, all passed.
 - Compile check: passed.
+- Installer syntax/help checks: passed.
 - No regression introduced by the `N/A` fix.
 
 ## 8. Limitations
@@ -87,3 +93,12 @@ Results:
 ## 9. Next Step
 
 Phase 7 is complete. Stop and wait for explicit approval before Phase 8.
+
+## 10. Re-validation (2027-01-01)
+
+- `python3 -m unittest discover -s tests`: 103 tests passed (0 failed, 0 skipped).
+- `python3 -m compileall -q letx/src letx/main.py letx/__init__.py`: passed.
+- `PYTHONPATH=. python3 letx/main.py --version`: `Let-X 1.1.0`, exit 0; `--help`: exit 0.
+- `bash -n setup.sh`: passed; Python syntax compile for `setup`: passed.
+- `./setup.sh --help` and `./setup --help`: exit 0.
+- Both installer scripts use the PEP 517 commands from `letx/backend/common/build-style/python3-pep517.sh`, require root, and re-run through `sudo` when invoked as a normal user. Actual wheel build and installation were not run.

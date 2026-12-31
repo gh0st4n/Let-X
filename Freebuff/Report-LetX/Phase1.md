@@ -1082,4 +1082,28 @@ Files to update:
 11. **Tests:** not run because `pytest` is not installed; no dependencies were installed.
 12. **Network checks:** not performed; VUR schema and official Void binary availability remain unverified.
 
+---
+
+## 17. Re-execution Review (2027-01-01)
+
+This report was reviewed and re-executed against the current project tree after the installer rewrite. The original baseline findings above remain the historical Phase 1 audit.
+
+Current installer state:
+
+- `setup.sh` (Bash) and `setup` (Python, executable) now implement the `build_style=python3-pep517` install method: `python3 -m build --no-isolation --wheel` and `python3 -m installer --destdir ... --no-compile-bytecode`.
+- Both scripts require root. When run as a normal user, they re-run themselves through `sudo` and ask for the password.
+- Missing PEP 517 build tools (`python3-build`, `python3-installer`, `python3-setuptools`, `python3-wheel`) are installed through `xbps-install -Sy`.
+- The old copy-based installer behavior (copying `letx/*` including `backend/` into `/usr/local/lib/letx` and pre-creating configuration directories) is no longer present. Configuration directories are created by `ensure_dirs()` on the first command that needs them. Legacy paths from the old installer are removed by the new scripts.
+- `setup.py` remains setuptools packaging metadata; `pyproject.toml` stays the build configuration. Both declare version `1.1.0` and Python `>=3.11`.
+
+Current verification evidence:
+
+- `python3 -m unittest discover -s tests`: 103 tests passed.
+- `python3 -m compileall -q letx/src letx/main.py letx/__init__.py`: passed.
+- `bash -n setup.sh`: passed.
+- Python syntax compile for `setup`: passed.
+- `./setup.sh --help` and `./setup --help`: exit 0.
+- Backend root remains `./letx/backend/`; `xbps-src`, `common/shlibs`, `etc/defaults.conf`, `etc/defaults.virtual`, and `srcpkgs/base-files/template` exist.
+- Actual wheel build and system installation were not run during this review because root access and package builds were not approved.
+
 Audit Report: ./Freebuff/Report-LetX/Phase1.md

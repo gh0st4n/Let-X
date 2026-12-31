@@ -4,7 +4,7 @@
 - **Date:** 2026-12-30
 - **Status:** Complete with notes
 - **Backend root:** `./letx/backend/` (not changed)
-- **Report path:** `./Freebuff/Report/Phase4.md`
+- **Report path:** `./Freebuff/Report-LetX/Phase4.md`
 
 ## 1. Summary
 
@@ -238,7 +238,7 @@ Implemented protections:
 | `README.md`, `README-ID.md` | Documented repository sources, `-Sy` behavior, cache location, and priority. |
 | `vdocs/EN/USER.md`, `vdocs/ID/USER.md` | Documented sync/search/info/get behavior for multiple sources, binary/source distinction, external destinations, supported formats, cache, and priorities. |
 | `vdocs/EN/DEV.md`, `vdocs/ID/DEV.md` | Documented repository layer, adapter formats, cache layout, priority/dedup rules, security rules, and updated structure. |
-| `Freebuff/Report/Phase4.md` | This report. |
+| `Freebuff/Report-LetX/Phase4.md` | This report. |
 
 `letx/src/config.py`, `letx/letx.conf`, `letx/src/backend.py`, `letx/main.py`, `letx/__init__.py`, `pyproject.toml`, `setup.py`, and `setup.sh` were not changed in Phase 4.
 
@@ -336,3 +336,11 @@ The live checks confirm that all three adapters work against the current actual 
 - No package builds, installations, or host changes were performed.
 
 Phase 4 is complete with the limitations above. Stop and wait for explicit approval before Phase 5.
+
+## 11. Re-validation (2027-01-01)
+
+- `python3 -m unittest discover -s tests`: 103 tests passed (full suite).
+- `python3 -m compileall -q letx/src letx/main.py letx/__init__.py`: passed.
+- `bash -n setup.sh`: passed; Python syntax compile for `setup`: passed.
+- `./setup.sh --help` and `./setup --help`: exit 0.
+- Repository adapter code and CLI contract were not changed by the installer rewrite; no live network checks were repeated in this review.

@@ -27,6 +27,13 @@ cd letx
 uv tool install .
 ```
 
+**Installation (system-wide, PEP 517):**
+```bash
+./setup.sh              # root required; asks for sudo password when run as a user
+./setup                 # Python installer, same behavior
+```
+Both scripts follow the `python3-pep517` build style: they build a wheel with `python3 -m build --no-isolation --wheel` and install it with `python3 -m installer --destdir / --no-compile-bytecode`. Missing build tools (`python3-build`, `python3-installer`, `python3-setuptools`, `python3-wheel`) are installed with `xbps-install` when needed.
+
 **Basic Usage:**
 ```bash
 letx -Sy                  # Sync repository metadata

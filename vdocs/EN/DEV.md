@@ -158,7 +158,9 @@ letx/
 ├── tests/               # unittest suite (pytest compatible)
 ├── vdocs/               # Documentation
 ├── pyproject.toml       # Build configuration
-└── setup.sh             # Installation script
+├── setup                # Python installer (python3-pep517 build style)
+├── setup.py             # Packaging metadata (setuptools)
+└── setup.sh             # Bash installer (python3-pep517 build style)
 ```
 
 ## Development Setup & Testing

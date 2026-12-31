@@ -75,9 +75,19 @@ Hasil akhir: 103 unit test lulus, pemeriksaan compile lulus, dan status backend 
 - Bug `N/A` yang terbaca sebagai dependensi `N` ditemukan dan diperbaiki.
 - Sync langsung, build, dan instalasi tidak dilakukan.
 
+### Instalasi Sistem
+
+- `setup.sh` (Bash) dan `setup` (Python) mengikuti `build_style=python3-pep517` dari `letx/backend/common/build-style/python3-pep517.sh`.
+- Build wheel memakai `python3 -m build --no-isolation --wheel`; instalasi memakai `python3 -m installer --destdir / --no-compile-bytecode`.
+- Kedua skrip wajib root. Jika dijalankan sebagai user biasa, skrip menjalankan ulang dirinya melalui `sudo` dan meminta password.
+- Build tool yang belum ada (`python3-build`, `python3-installer`, `python3-setuptools`, `python3-wheel`) dipasang lewat `xbps-install -Sy` bila tersedia.
+- Opsi yang didukung: `--install` (default), `--uninstall`, `--clean-config`, `--help`.
+- Uninstall membaca `RECORD` paket terpasang dan hanya menghapus file milik Let-X; sisa instalasi lama di `/usr/local` dan `~/.local` dibersihkan bila terdeteksi.
+
 ### Dokumentasi
 
 - README, panduan pengguna, dan panduan developer diperbarui.
+- Dokumentasi instalasi menjelaskan metode `python3-pep517` melalui `setup.sh` dan `setup`, kebutuhan root, dan tool build.
 - Dokumentasi mencatat perilaku aktual, batasan, dan aturan keamanan.
 - Audit final memeriksa konsistensi arsitektur, CLI, konfigurasi, adapter, database, backend, resolver, dan test.
 
@@ -110,12 +120,18 @@ Perintah yang dijalankan:
 ```bash
 python3 -m unittest discover -s tests
 python3 -m compileall -q letx/src letx/main.py letx/__init__.py
+bash -n setup.sh
+python3 -c "compile(open('setup', encoding='utf-8').read(), 'setup', 'exec')"
+./setup.sh --help
+./setup --help
 ```
 
 Hasil:
 
 - 103 test lulus.
 - Pemeriksaan compile lulus.
+- Sintaks `setup.sh` dan `setup` lulus.
+- `./setup.sh --help` dan `./setup --help` keluar dengan kode 0.
 - Status backend Git bersih.
 
 Smoke test yang lulus:
@@ -128,8 +144,9 @@ Smoke test yang lulus:
 
 Tidak diuji:
 
-- Sync repositori live.
+- Sync repositori live pada review ini.
 - Build atau instalasi paket.
+- Build wheel dan instalasi sistem melalui `setup.sh` atau `setup`.
 - Operasi `xbps-src` nyata.
 - Pengujian host-level permission dan timeout.
 
@@ -143,6 +160,7 @@ Tidak diuji:
 - `get` tetap mengunduh ke direktori konfigurasi pengguna secara default.
 - Validasi komponen runtime terpisah dari validasi path minimal.
 - Rate limit GitHub dapat memengaruhi pengambilan template.
+- Instalasi sistem melalui `setup.sh`/`setup` belum dijalankan; hanya sintaks dan `--help` yang diverifikasi.
 
 ## 7. Status Final
 
@@ -156,9 +174,10 @@ Tidak diuji:
 | Resolver dependensi | Selesai dengan batasan |
 | Pengujian | Selesai dengan catatan |
 | Dokumentasi | Selesai |
+| Instalasi sistem (`setup.sh`, `setup`) | Selesai dengan catatan; build/install nyata belum dijalankan |
 | Build/installasi paket | Tidak dilakukan |
 | Sync repositori live | Tidak diverifikasi |
 
 ## 8. Kesimpulan
 
-Let-X telah berkembang dari alat VUR sederhana menjadi CLI yang terstruktur dengan konfigurasi TOML, repositori multi-sumber, integrasi backend `xbps-src`, materialisasi template, dan resolver dependensi statis. Seluruh test yang ada lulus dan tidak ada build atau instalasi paket yang dilakukan. Beberapa fitur lanjutan, terutama evaluasi dependensi live dan CLI dry-run, masih tertunda. Status proyek siap untuk peninjauan maintainer.
+Let-X telah berkembang dari alat VUR sederhana menjadi CLI yang terstruktur dengan konfigurasi TOML, repositori multi-sumber, integrasi backend `xbps-src`, materialisasi template, resolver dependensi statis, dan skrip instalasi PEP 517 untuk sistem. Seluruh test yang ada lulus; build wheel dan instalasi sistem belum dijalankan tanpa persetujuan. Beberapa fitur lanjutan, terutama evaluasi dependensi live dan CLI dry-run, masih tertunda. Status proyek siap untuk peninjauan maintainer.

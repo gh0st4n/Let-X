@@ -1,280 +1,381 @@
 #!/bin/bash
 ################################################################################
 # Let-X Installation & Uninstallation Script
-# Void User Repository (VUR) Helper Tool
-# Author: Gh0sT4n
+#
+# Installation method: build_style=python3-pep517
+# Reference: letx/backend/common/build-style/python3-pep517.sh
+#   do_build:   python3 -m build --no-isolation --wheel
+#   do_install: python3 -m installer --destdir ${DESTDIR} --no-compile-bytecode dist/*.whl
+#
+# This script requires root. When started as a normal user, it re-runs itself
+# through sudo and asks for the password.
 ################################################################################
-set -e
+set -euo pipefail
 
-# Colors for output
+APP_NAME="letx"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_PATH="$REPO_DIR/$(basename "${BASH_SOURCE[0]}")"
+DESTDIR="${DESTDIR:-/}"
+MIN_PYTHON_VERSION="3.11"
+PYTHON_BIN=""
+BUILD_PACKAGES=(python3-build python3-installer python3-setuptools python3-wheel)
+
+BUILD_WORKDIR=""
+EGG_INFO_EXISTED=1
+BUILD_DIR_EXISTED=1
+
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
-NC='\033[0m' # No Color
+NC='\033[0m'
 
-# Variables
-APP_NAME="letx"
-INSTALL_DIR="/usr/local"
+log_info() { echo -e "${GREEN}[INFO]${NC} $1"; }
+log_warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
+log_error() { echo -e "${RED}[ERROR]${NC} $1" >&2; }
 
-# PERBAIKAN: Deteksi direktori home pengguna asli, bahkan jika dijalankan dengan sudo
-if [ -n "$SUDO_USER" ]; then
-    REAL_HOME=$(getent passwd "$SUDO_USER" | cut -d: -f6)
-else
-    REAL_HOME="$HOME"
-fi
-
-USER_INSTALL_DIR="$REAL_HOME/.local"
-PYTHON_SCRIPT_DIR="$INSTALL_DIR/lib/$APP_NAME"
-USER_PYTHON_SCRIPT_DIR="$USER_INSTALL_DIR/lib/$APP_NAME"
-BIN_DIR="$INSTALL_DIR/bin"
-USER_BIN_DIR="$USER_INSTALL_DIR/bin"
-CONFIG_DIR="$REAL_HOME/.config/$APP_NAME"
-CACHE_DIR="$REAL_HOME/.cache/$APP_NAME"
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-# Functions
 print_banner() {
     echo -e "${BLUE}"
     echo "╔═══════════════════════════════════════════════════════╗"
     echo "║          Let-X - VUR Helper Tool                      ║"
-    echo "║          Installation/Uninstallation Script           ║"
-    echo "═══════════════════════════════════════════════════════╝"
+    echo "║       Installation/Uninstallation Script              ║"
+    echo "║       Method: build_style=python3-pep517              ║"
+    echo "╚═══════════════════════════════════════════════════════╝"
     echo -e "${NC}"
 }
 
 print_help() {
-    echo "Usage: $0 [OPTION]"
-    echo ""
-    echo "Options:"
-    echo "  -i, --install [user]    Install Let-X (use 'user' for user-only installation)"
-    echo "  -u, --uninstall         Uninstall Let-X"
-    echo "  -c, --clean-config      Remove configuration directory (~/.config/letx)"
-    echo "  -h, --help              Show this help message"
-}
+    cat <<EOF
+Usage: $0 [OPTION]
 
-log_info() { echo -e "${GREEN}[INFO]${NC} $1"; }
-log_warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
-log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
+Install or uninstall Let-X using the python3-pep517 build style.
 
-check_dependencies() {
-    log_info "Checking dependencies..."
-    if ! command -v python3 &> /dev/null; then
-        log_error "Python 3 is not installed. Please install Python 3.11 or higher."
-        exit 1
-    fi
-    
-    PYTHON_VERSION=$(python3 -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
-    if [ "$(printf '%s\n' "3.11" "$PYTHON_VERSION" | sort -V | head -n1)" != "3.11" ]; then
-        log_error "Python 3.11 or higher is required. Found Python $PYTHON_VERSION"
-        exit 1
-    fi
-    log_info "Python $PYTHON_VERSION found."
-}
+Options:
+  -i, --install       Build a wheel and install Let-X system-wide (default)
+  -u, --uninstall     Remove installed Let-X files
+  -c, --clean-config  Also remove ~/.config/letx when uninstalling
+  -h, --help          Show this help message
 
-create_directories() {
-    local target_dir=$1
-    log_info "Creating directories..."
-    if [ "$target_dir" = "system" ]; then
-        sudo mkdir -p "$PYTHON_SCRIPT_DIR"
-        sudo mkdir -p "$BIN_DIR"
-    else
-        mkdir -p "$USER_PYTHON_SCRIPT_DIR"
-        mkdir -p "$USER_BIN_DIR"
-    fi
-    mkdir -p "$CONFIG_DIR/conf/db" "$CONFIG_DIR/add-pkgs" "$CONFIG_DIR/core" "$CONFIG_DIR/extra" "$CONFIG_DIR/multilib"
-    mkdir -p "$CACHE_DIR"
-    log_info "Directories created successfully."
-}
-
-copy_files() {
-    local target_dir=$1
-    log_info "Copying files..."
-    
-    if [ "$target_dir" = "system" ]; then
-        sudo cp -r "$REPO_DIR/letx/"* "$PYTHON_SCRIPT_DIR/"
-        sudo tee "$BIN_DIR/$APP_NAME" > /dev/null << 'EOF'
-#!/usr/bin/env python3
-import sys
-sys.path.insert(0, '/usr/local/lib')
-from letx.main import main
-if __name__ == "__main__":
-    main()
+Environment:
+  DESTDIR             Target root directory for install/uninstall (default: /)
+  PYTHON              Python interpreter to use (default: /usr/bin/python3)
 EOF
-        sudo chmod +x "$BIN_DIR/$APP_NAME"
-    else
-        cp -r "$REPO_DIR/letx/"* "$USER_PYTHON_SCRIPT_DIR/"
-        tee "$USER_BIN_DIR/$APP_NAME" > /dev/null << EOF
-#!/usr/bin/env python3
-import sys
-sys.path.insert(0, '$REAL_HOME/.local/lib')
-from letx.main import main
-if __name__ == "__main__":
-    main()
-EOF
-        chmod +x "$USER_BIN_DIR/$APP_NAME"
-    fi
-    log_info "Files copied successfully."
 }
 
-install_standard() {
-    local install_type=$1
-    log_info "Performing standard installation..."
-    if [ "$install_type" = "user" ]; then
-        create_directories "user"
-        copy_files "user"
-        if [[ ":$PATH:" != *":$REAL_HOME/.local/bin:"* ]]; then
-            log_warn "Adding $REAL_HOME/.local/bin to PATH..."
-            echo -e "\n# Added by Let-X installation\nexport PATH=\"\$HOME/.local/bin:\$PATH\"" >> "$REAL_HOME/.bashrc"
-            log_info "Please restart your terminal or run: source ~/.bashrc"
-        fi
-    else
-        create_directories "system"
-        copy_files "system"
-    fi
-    log_info "Standard installation completed."
-}
-
-verify_installation() {
-    log_info "Verifying installation..."
-    if command -v $APP_NAME &> /dev/null; then
-        if $APP_NAME --help &> /dev/null; then
-            log_info "✓ Let-X installed successfully!"
-            echo ""
-            log_info "Run '$APP_NAME --help' to see available commands."
-            log_info "Run '$APP_NAME update' to initialize the database."
+resolve_python() {
+    if [ -n "${PYTHON:-}" ]; then
+        if command -v "$PYTHON" >/dev/null 2>&1; then
+            PYTHON_BIN="$(command -v "$PYTHON")"
         else
-            log_error "Installation verification failed. $APP_NAME encountered an error."
-            $APP_NAME --help
-            exit 1
+            PYTHON_BIN="$PYTHON"
         fi
+    elif [ -x /usr/bin/python3 ]; then
+        PYTHON_BIN="/usr/bin/python3"
     else
-        log_error "Installation verification failed. $APP_NAME not found in PATH."
+        PYTHON_BIN="$(command -v python3 || true)"
+    fi
+}
+
+require_root() {
+    local uid
+    uid="$(id -u)"
+    if [ "$uid" -eq 0 ]; then
+        return 0
+    fi
+
+    log_info "Root access is required. Asking for password to run with sudo..."
+    if ! command -v sudo >/dev/null 2>&1; then
+        log_error "sudo is not available. Run this script as root."
+        exit 1
+    fi
+    exec sudo -- bash "$SCRIPT_PATH" "$@"
+}
+
+check_python() {
+    if [ -z "${PYTHON_BIN:-}" ] || [ ! -x "$PYTHON_BIN" ]; then
+        log_error "Python 3.11 or newer is required, but python3 was not found."
+        exit 1
+    fi
+
+    local version
+    if ! version="$("$PYTHON_BIN" -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')"; then
+        log_error "Failed to run Python interpreter: $PYTHON_BIN"
+        exit 1
+    fi
+
+    if [ "$(printf '%s\n' "$MIN_PYTHON_VERSION" "$version" | sort -V | head -n1)" != "$MIN_PYTHON_VERSION" ]; then
+        log_error "Python $MIN_PYTHON_VERSION or newer is required. Found Python $version."
+        exit 1
+    fi
+    log_info "Python $version found ($PYTHON_BIN)."
+}
+
+module_available() {
+    "$PYTHON_BIN" -c "import $1" >/dev/null 2>&1
+}
+
+build_tools_ready() {
+    module_available build &&
+        module_available installer &&
+        module_available setuptools &&
+        module_available wheel
+}
+
+ensure_build_tools() {
+    if build_tools_ready; then
+        return 0
+    fi
+
+    log_info "Missing PEP 517 build tools. Installing: ${BUILD_PACKAGES[*]}"
+    if command -v xbps-install >/dev/null 2>&1; then
+        xbps-install -Sy "${BUILD_PACKAGES[@]}"
+    else
+        log_error "Missing Python modules: build, installer, setuptools, wheel."
+        log_error "Install the PEP 517 build tools, then run this script again."
+        exit 1
+    fi
+
+    if ! build_tools_ready; then
+        log_error "Build tools are still missing after installation."
         exit 1
     fi
 }
 
-do_install() {
-    local install_type=$1
-    print_banner
-    log_info "Starting Let-X installation..."
-    check_dependencies
-
-    # DETEKSI KONFLIK: Cek apakah instalasi lain sudah ada
-    local system_exists=false
-    local user_exists=false
-
-    [ -d "$PYTHON_SCRIPT_DIR" ] || [ -f "$BIN_DIR/$APP_NAME" ] && system_exists=true
-    [ -d "$USER_PYTHON_SCRIPT_DIR" ] || [ -f "$USER_BIN_DIR/$APP_NAME" ] && user_exists=true
-
-    if [ "$install_type" = "user" ]; then
-        # Jika user install, tapi ada versi root
-        if [ "$system_exists" = true ]; then
-            log_warn "A system-wide installation was detected at $BIN_DIR/$APP_NAME."
-            read -p "Do you want to remove the system-wide installation and proceed with user-only installation? [Y/n] " -n 1 -r
-            echo
-            if [[ $REPLY =~ ^[Yy]$ ]]; then
-                log_info "Removing system-wide installation..."
-                sudo rm -rf "$PYTHON_SCRIPT_DIR"
-                sudo rm -f "$BIN_DIR/$APP_NAME"
-            else
-                log_info "Installation cancelled."
-                exit 0
-            fi
-        fi
-        log_info "Installing for user only (no sudo required)..."
-        install_standard "user"
-    else
-        if [ "$EUID" -ne 0 ]; then
-            log_error "System-wide installation requires sudo privileges."
-            log_error "Please run: sudo $0 --install"
-            exit 1
-        fi
-        # Jika root install, tapi ada versi user
-        if [ "$user_exists" = true ]; then
-            log_warn "A user-only installation was detected at $USER_BIN_DIR/$APP_NAME."
-            read -p "Do you want to remove the user-only installation and proceed with system-wide installation? [Y/n] " -n 1 -r
-            echo
-            if [[ $REPLY =~ ^[Yy]$ ]]; then
-                log_info "Removing user-only installation..."
-                rm -rf "$USER_PYTHON_SCRIPT_DIR"
-                rm -f "$USER_BIN_DIR/$APP_NAME"
-                # Bersihkan PATH di bashrc
-                if grep -q "# Added by Let-X installation" "$REAL_HOME/.bashrc" 2>/dev/null; then
-                    sed -i '/# Added by Let-X installation/d' "$REAL_HOME/.bashrc"
-                    sed -i '/export PATH="\$HOME\/.local\/bin:\$PATH"/d' "$REAL_HOME/.bashrc"
-                fi
-            else
-                log_info "Installation cancelled."
-                exit 0
-            fi
-        fi
-        log_info "Performing system-wide installation..."
-        install_standard "system"
+get_real_home() {
+    local home=""
+    if [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != "root" ]; then
+        home="$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6 || true)"
     fi
-    verify_installation
+    if [ -z "$home" ]; then
+        home="${HOME:-/root}"
+    fi
+    printf '%s' "$home"
 }
 
-do_uninstall() {
-    local clean_config=$1
-    print_banner
-    log_warn "Starting Let-X uninstallation..."
-    echo ""
-    read -p "Are you sure you want to uninstall Let-X? [y/N] " -n 1 -r
-    echo
-    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-        log_info "Uninstallation cancelled."
-        exit 0
+cleanup_build() {
+    if [ -n "${BUILD_WORKDIR:-}" ] && [ -d "$BUILD_WORKDIR" ]; then
+        rm -rf -- "$BUILD_WORKDIR"
+    fi
+    if [ "${EGG_INFO_EXISTED:-1}" -eq 0 ] && [ -e "$REPO_DIR/letx.egg-info" ]; then
+        rm -rf -- "$REPO_DIR/letx.egg-info"
+    fi
+    if [ "${BUILD_DIR_EXISTED:-1}" -eq 0 ] && [ -e "$REPO_DIR/build" ]; then
+        rm -rf -- "$REPO_DIR/build"
+    fi
+    BUILD_WORKDIR=""
+}
+
+remove_legacy_install() {
+    local real_home="$1"
+
+    if [ -f "/usr/local/bin/$APP_NAME" ] &&
+        grep -q "from letx.main import main" "/usr/local/bin/$APP_NAME" 2>/dev/null; then
+        rm -f -- "/usr/local/bin/$APP_NAME"
+        log_info "Removed legacy system launcher /usr/local/bin/$APP_NAME"
+    fi
+    if [ -f "/usr/local/lib/$APP_NAME/main.py" ]; then
+        rm -rf -- "/usr/local/lib/$APP_NAME"
+        log_info "Removed legacy system package /usr/local/lib/$APP_NAME"
     fi
 
-    # Hapus instalasi sistem (jika ada)
-    if [ -d "$PYTHON_SCRIPT_DIR" ] || [ -f "$BIN_DIR/$APP_NAME" ]; then
-        log_info "Removing system-wide installation..."
-        sudo rm -rf "$PYTHON_SCRIPT_DIR"
-        sudo rm -f "$BIN_DIR/$APP_NAME"
+    if [ -n "$real_home" ] && [ "$real_home" != "/" ] && [ -d "$real_home" ]; then
+        if [ -f "$real_home/.local/bin/$APP_NAME" ] &&
+            grep -q "from letx.main import main" "$real_home/.local/bin/$APP_NAME" 2>/dev/null; then
+            rm -f -- "$real_home/.local/bin/$APP_NAME"
+            log_info "Removed legacy user launcher $real_home/.local/bin/$APP_NAME"
+        fi
+        if [ -f "$real_home/.local/lib/$APP_NAME/main.py" ]; then
+            rm -rf -- "$real_home/.local/lib/$APP_NAME"
+            log_info "Removed legacy user package $real_home/.local/lib/$APP_NAME"
+        fi
     fi
+}
 
-    # Hapus instalasi user (menggunakan REAL_HOME agar aman dari sudo)
-    if [ -d "$USER_PYTHON_SCRIPT_DIR" ] || [ -f "$USER_BIN_DIR/$APP_NAME" ]; then
-        log_info "Removing user installation from $REAL_HOME..."
-        rm -rf "$USER_PYTHON_SCRIPT_DIR"
-        rm -f "$USER_BIN_DIR/$APP_NAME"
-    fi
+install_letx() {
+    log_info "Starting Let-X installation (build_style=python3-pep517)..."
+    check_python
+    ensure_build_tools
 
-    # Hapus konfigurasi jika diminta
-    if [ "$clean_config" = "true" ] && [ -d "$CONFIG_DIR" ]; then
-        log_warn "Removing configuration directory..."
-        rm -rf "$CONFIG_DIR"
+    if [ -e "$REPO_DIR/letx.egg-info" ]; then
+        EGG_INFO_EXISTED=1
     else
-        [ -d "$CONFIG_DIR" ] && log_info "Configuration directory preserved at $CONFIG_DIR"
+        EGG_INFO_EXISTED=0
+    fi
+    if [ -e "$REPO_DIR/build" ]; then
+        BUILD_DIR_EXISTED=1
+    else
+        BUILD_DIR_EXISTED=0
     fi
 
-    # Bersihkan bashrc
-    if grep -q "# Added by Let-X installation" "$REAL_HOME/.bashrc" 2>/dev/null; then
-        log_info "Cleaning up bashrc..."
-        sed -i '/# Added by Let-X installation/d' "$REAL_HOME/.bashrc"
-        sed -i '/export PATH="\$HOME\/.local\/bin:\$PATH"/d' "$REAL_HOME/.bashrc"
+    BUILD_WORKDIR="$(mktemp -d)"
+    trap cleanup_build EXIT
+
+    log_info "Building wheel: python3 -m build --no-isolation --wheel"
+    if ! (cd "$REPO_DIR" && "$PYTHON_BIN" -m build --no-isolation --wheel --outdir "$BUILD_WORKDIR" .); then
+        log_error "Wheel build failed."
+        exit 1
     fi
 
-    log_info "✓ Let-X has been uninstalled successfully."
+    local -a wheels=()
+    shopt -s nullglob
+    wheels=("$BUILD_WORKDIR"/*.whl)
+    shopt -u nullglob
+    if [ "${#wheels[@]}" -eq 0 ]; then
+        log_error "No wheel file was produced."
+        exit 1
+    fi
+
+    log_info "Installing wheel: python3 -m installer --destdir $DESTDIR --no-compile-bytecode"
+    if ! "$PYTHON_BIN" -m installer --destdir "$DESTDIR" --no-compile-bytecode "${wheels[@]}"; then
+        log_error "Wheel installation failed."
+        exit 1
+    fi
+
+    cleanup_build
+    trap - EXIT
+    remove_legacy_install "$(get_real_home)"
+
+    if [ "$DESTDIR" = "/" ]; then
+        if command -v "$APP_NAME" >/dev/null 2>&1 && "$APP_NAME" --version >/dev/null 2>&1; then
+            log_info "Let-X installed successfully: $(command -v "$APP_NAME")"
+        else
+            log_error "Installation verification failed: '$APP_NAME' was not found or cannot run."
+            exit 1
+        fi
+    else
+        log_info "Let-X installed into $DESTDIR."
+    fi
+}
+
+uninstall_letx() {
+    local clean_config="$1"
+    check_python
+
+    log_info "Removing Let-X installed with python3-pep517..."
+    "$PYTHON_BIN" - "$DESTDIR" <<'PY'
+import csv
+import pathlib
+import sys
+import sysconfig
+
+destdir = pathlib.Path(sys.argv[1])
+purelib = sysconfig.get_path("purelib")
+site = destdir / purelib.lstrip("/")
+base = destdir.resolve()
+root = site.resolve()
+
+dist_infos = sorted(site.glob("letx-*.dist-info"))
+if not dist_infos:
+    print("[INFO] Let-X is not installed.")
+    raise SystemExit(0)
+
+removed = 0
+parents = set()
+for info in dist_infos:
+    record = info / "RECORD"
+    if not record.is_file():
+        continue
+    with record.open(newline="", encoding="utf-8") as handle:
+        for row in csv.reader(handle):
+            if not row:
+                continue
+            target = (site / row[0]).resolve()
+            try:
+                target.relative_to(base)
+            except ValueError:
+                continue
+            if target.is_file() or target.is_symlink():
+                target.unlink()
+                removed += 1
+            parents.add(target.parent)
+
+for directory in sorted(parents, key=lambda item: len(item.parts), reverse=True):
+    while directory not in (base, root) and directory.is_dir():
+        try:
+            directory.rmdir()
+        except OSError:
+            break
+        directory = directory.parent
+
+print(f"[INFO] Removed {removed} installed file(s).")
+PY
+
+    local real_home config_dir
+    real_home="$(get_real_home)"
+    config_dir="$real_home/.config/$APP_NAME"
+
+    remove_legacy_install "$real_home"
+
+    if [ "$clean_config" = true ]; then
+        if [ -n "$real_home" ] && [ "$real_home" != "/" ] && [ -d "$config_dir" ]; then
+            log_info "Removing configuration directory $config_dir..."
+            rm -rf -- "$config_dir"
+        else
+            log_info "Configuration directory not found: $config_dir"
+        fi
+    else
+        log_info "Configuration preserved at $config_dir"
+    fi
+
+    log_info "Let-X uninstalled successfully."
 }
 
 main() {
-    if [ $# -eq 0 ]; then print_help; exit 1; fi
-    local action="" install_type="system" clean_config="false"
-    while [[ $# -gt 0 ]]; do
-        case $1 in
-            -i|--install) action="install"; [ "$2" = "user" ] && { install_type="user"; shift; }; shift ;;
-            -u|--uninstall) action="uninstall"; shift ;;
-            -c|--clean-config) clean_config="true"; shift ;;
-            -h|--help) print_help; exit 0 ;;
-            *) log_error "Unknown option: $1"; print_help; exit 1 ;;
-        esac
-    done
-    case $action in
-        install) do_install "$install_type" ;;
-        uninstall) do_uninstall "$clean_config" ;;
-        *) log_error "No valid action specified."; print_help; exit 1 ;;
+    local action=""
+    local clean_config=false
+    local -a original_args=("$@")
+
+    if [ "${#original_args[@]}" -eq 0 ]; then
+        action="install"
+    else
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                -i|--install)
+                    action="install"
+                    shift
+                    ;;
+                -u|--uninstall)
+                    action="uninstall"
+                    shift
+                    ;;
+                -c|--clean-config)
+                    clean_config=true
+                    shift
+                    ;;
+                -h|--help)
+                    print_banner
+                    print_help
+                    exit 0
+                    ;;
+                *)
+                    log_error "Unknown option: $1"
+                    print_help
+                    exit 1
+                    ;;
+            esac
+        done
+    fi
+
+    if [ -z "$action" ]; then
+        action="install"
+    fi
+    if [ "$clean_config" = true ] && [ "$action" != "uninstall" ]; then
+        log_error "--clean-config can only be used with --uninstall."
+        exit 1
+    fi
+
+    print_banner
+    resolve_python
+    require_root "${original_args[@]}"
+    check_python
+
+    case "$action" in
+        install)
+            install_letx
+            ;;
+        uninstall)
+            uninstall_letx "$clean_config"
+            ;;
     esac
 }
 

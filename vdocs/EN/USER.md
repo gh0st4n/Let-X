@@ -2,6 +2,24 @@
 
 Let-X is a lightweight CLI (Command Line Interface) tool designed as a helper for the Void User Repository (VUR). It searches official Void binary metadata, VUR source templates, and configured external source repositories, shows package information, and downloads source templates.
 
+## Installation
+
+System-wide installation uses the `python3-pep517` build style and requires root. Run one of these commands from the repository root:
+
+```bash
+./setup.sh
+./setup
+```
+
+If you run the script as a normal user, it asks for your password through `sudo` and re-runs itself as root. The script builds a wheel with `python3 -m build --no-isolation --wheel` and installs it with `python3 -m installer --destdir / --no-compile-bytecode`.
+
+Requirements:
+- Void Linux or a compatible XBPS distribution.
+- Python 3.11 or newer.
+- `python3-build`, `python3-installer`, `python3-setuptools`, and `python3-wheel`. The script installs missing packages with `xbps-install -Sy` when `xbps-install` is available.
+
+Both scripts accept `--install` (default), `--uninstall`, `--clean-config` (with `--uninstall`), and `--help`.
+
 ## Workflow Overview
 
 Understanding how Let-X works will help you use it efficiently. Here is the typical workflow from your terminal:
@@ -168,11 +186,13 @@ Search priority uses `[resolver] priority` (default: `void_repo`, `vur`, `extern
 To remove Let-X from your system:
 ```bash
 ./setup.sh --uninstall
+./setup --uninstall
 ```
 
 If you also want to remove the downloaded database and templates (`~/.config/letx`), use:
 ```bash
 ./setup.sh --uninstall --clean-config
+./setup --uninstall --clean-config
 ```
 
 ---

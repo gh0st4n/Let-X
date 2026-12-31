@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""Install or uninstall Let-X using the python3-pep517 build style.
+
+Reference build style:
+    letx/backend/common/build-style/python3-pep517.sh
+    do_build:   python3 -m build --no-isolation --wheel
+    do_install: python3 -m installer --destdir ${DESTDIR} --no-compile-bytecode dist/*.whl
+
+This script requires root. When started as a normal user, it re-runs itself
+through sudo and asks for the password.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+APP_NAME = "letx"
+REPO_DIR = pathlib.Path(__file__).resolve().parent
+LEGACY_LAUNCHER_MARKER = "from letx.main import main"
+BUILD_PACKAGES = [
+    "python3-build",
+    "python3-installer",
+    "python3-setuptools",
+    "python3-wheel",
+]
+
+
+def log(message: str) -> None:
+    print(f"[INFO] {message}", flush=True)
+
+
+def error(message: str) -> None:
+    print(f"[ERROR] {message}", file=sys.stderr, flush=True)
+
+
+def select_python() -> str:
+    configured = os.environ.get("PYTHON")
+    if configured:
+        found = shutil.which(configured)
+        return found or configured
+    if os.path.isfile("/usr/bin/python3") and os.access("/usr/bin/python3", os.X_OK):
+        return "/usr/bin/python3"
+    return shutil.which("python3") or sys.executable
+
+
+def check_python(python_bin: str) -> bool:
+    if not (os.path.isfile(python_bin) and os.access(python_bin, os.X_OK)):
+        error("Python 3.11 or newer is required, but python3 was not found.")
+        return False
+    result = subprocess.run(
+        [
+            python_bin,
+            "-c",
+            "import sys; print('%d.%d' % sys.version_info[:2]); "
+            "sys.exit(0 if sys.version_info >= (3, 11) else 1)",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    version = result.stdout.strip()
+    if result.returncode != 0:
+        error(f"Python 3.11 or newer is required. Found Python {version or 'unknown'}.")
+        return False
+    log(f"Python {version} found ({python_bin}).")
+    return True
+
+
+def require_root(argv: list[str]) -> None:
+    if os.geteuid() == 0:
+        return
+    sudo = shutil.which("sudo")
+    if sudo is None:
+        error("Root access is required. Install sudo or run this script as root.")
+        raise SystemExit(1)
+    log("Root access is required. Asking for password to run with sudo...")
+    script = str(pathlib.Path(__file__).resolve())
+    python_bin = select_python()
+    try:
+        os.execv(sudo, [sudo, "--", python_bin, script, *argv])
+    except OSError as exc:
+        error(f"Failed to run sudo: {exc}")
+        raise SystemExit(1)
+
+
+def module_available(python_bin: str, module: str) -> bool:
+    result = subprocess.run(
+        [python_bin, "-c", f"import {module}"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return result.returncode == 0
+
+
+def build_tools_ready(python_bin: str) -> bool:
+    return all(
+        module_available(python_bin, name)
+        for name in ("build", "installer", "setuptools", "wheel")
+    )
+
+
+def ensure_build_tools(python_bin: str) -> bool:
+    if build_tools_ready(python_bin):
+        return True
+
+    log("Missing PEP 517 build tools. Installing: " + " ".join(BUILD_PACKAGES))
+    xbps_install = shutil.which("xbps-install")
+    if xbps_install is None:
+        error("Missing Python modules: build, installer, setuptools, wheel.")
+        error("Install the PEP 517 build tools, then run this script again.")
+        return False
+    result = subprocess.run([xbps_install, "-Sy", *BUILD_PACKAGES])
+    if result.returncode != 0:
+        error("Failed to install PEP 517 build tools.")
+        return False
+    if not build_tools_ready(python_bin):
+        error("Build tools are still missing after installation.")
+        return False
+    return True
+
+
+def get_real_home() -> pathlib.Path:
+    sudo_user = os.environ.get("SUDO_USER")
+    if sudo_user and sudo_user != "root":
+        try:
+            import pwd
+
+            return pathlib.Path(pwd.getpwnam(sudo_user).pw_dir)
+        except KeyError:
+            pass
+    return pathlib.Path.home()
+
+
+def remove_legacy_launcher(path: pathlib.Path) -> None:
+    try:
+        if not path.is_file():
+            return
+        if LEGACY_LAUNCHER_MARKER not in path.read_text(encoding="utf-8", errors="ignore"):
+            return
+        path.unlink()
+    except OSError:
+        return
+    log(f"Removed legacy launcher {path}")
+
+
+def remove_legacy_package(path: pathlib.Path) -> None:
+    if not (path / "main.py").is_file():
+        return
+    shutil.rmtree(path, ignore_errors=True)
+    log(f"Removed legacy package {path}")
+
+
+def remove_legacy_install(home: pathlib.Path) -> None:
+    remove_legacy_launcher(pathlib.Path("/usr/local/bin") / APP_NAME)
+    remove_legacy_package(pathlib.Path("/usr/local/lib") / APP_NAME)
+    if str(home) not in ("", "/"):
+        local_dir = home / ".local"
+        remove_legacy_launcher(local_dir / "bin" / APP_NAME)
+        remove_legacy_package(local_dir / "lib" / APP_NAME)
+
+
+def install_letx(destdir: str) -> int:
+    python_bin = select_python()
+    if not check_python(python_bin):
+        return 1
+    if not ensure_build_tools(python_bin):
+        return 1
+
+    egg_info = REPO_DIR / "letx.egg-info"
+    build_dir = REPO_DIR / "build"
+    had_egg_info = egg_info.exists()
+    had_build_dir = build_dir.exists()
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="letx-build-") as tmpdir:
+            outdir = pathlib.Path(tmpdir)
+            log("Building wheel: python3 -m build --no-isolation --wheel")
+            result = subprocess.run(
+                [
+                    python_bin,
+                    "-m",
+                    "build",
+                    "--no-isolation",
+                    "--wheel",
+                    "--outdir",
+                    str(outdir),
+                    str(REPO_DIR),
+                ],
+                cwd=str(REPO_DIR),
+            )
+            if result.returncode != 0:
+                error("Wheel build failed.")
+                return 1
+
+            wheels = sorted(outdir.glob("*.whl"))
+            if not wheels:
+                error("No wheel file was produced.")
+                return 1
+
+            log(
+                "Installing wheel: python3 -m installer "
+                f"--destdir {destdir} --no-compile-bytecode"
+            )
+            result = subprocess.run(
+                [
+                    python_bin,
+                    "-m",
+                    "installer",
+                    "--destdir",
+                    destdir,
+                    "--no-compile-bytecode",
+                    *[str(wheel) for wheel in wheels],
+                ]
+            )
+            if result.returncode != 0:
+                error("Wheel installation failed.")
+                return 1
+    finally:
+        if not had_egg_info and egg_info.exists():
+            shutil.rmtree(egg_info, ignore_errors=True)
+        if not had_build_dir and build_dir.exists():
+            shutil.rmtree(build_dir, ignore_errors=True)
+
+    remove_legacy_install(get_real_home())
+
+    if destdir == "/":
+        letx_bin = shutil.which(APP_NAME)
+        if letx_bin is None:
+            error("Installation verification failed: 'letx' was not found in PATH.")
+            return 1
+        verify = subprocess.run(
+            [letx_bin, "--version"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        if verify.returncode != 0:
+            error(
+                "Installation verification failed: "
+                f"'{letx_bin} --version' returned {verify.returncode}."
+            )
+            return 1
+        log(f"Let-X installed successfully: {letx_bin}")
+    else:
+        log(f"Let-X installed into {destdir}.")
+    return 0
+
+
+def query_purelib(python_bin: str) -> str:
+    return subprocess.check_output(
+        [python_bin, "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+        text=True,
+    ).strip()
+
+
+def uninstall_letx(destdir: str, clean_config: bool) -> int:
+    python_bin = select_python()
+    if not check_python(python_bin):
+        return 1
+
+    try:
+        purelib = query_purelib(python_bin)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        error(f"Failed to query Python paths: {exc}")
+        return 1
+
+    dest = pathlib.Path(destdir)
+    site = dest / purelib.lstrip("/")
+    base = dest.resolve()
+    root = site.resolve()
+
+    log("Removing Let-X installed with python3-pep517...")
+    dist_infos = sorted(site.glob("letx-*.dist-info"))
+    if not dist_infos:
+        log("Let-X is not installed.")
+    else:
+        removed = 0
+        parents = set()
+        for info in dist_infos:
+            record = info / "RECORD"
+            if not record.is_file():
+                continue
+            with record.open(newline="", encoding="utf-8") as handle:
+                for row in csv.reader(handle):
+                    if not row:
+                        continue
+                    target = (site / row[0]).resolve()
+                    try:
+                        target.relative_to(base)
+                    except ValueError:
+                        continue
+                    if target.is_file() or target.is_symlink():
+                        target.unlink()
+                        removed += 1
+                    parents.add(target.parent)
+
+        for directory in sorted(
+            parents, key=lambda item: len(item.parts), reverse=True
+        ):
+            while directory not in (base, root) and directory.is_dir():
+                try:
+                    directory.rmdir()
+                except OSError:
+                    break
+                directory = directory.parent
+
+        log(f"Removed {removed} installed file(s).")
+
+    home = get_real_home()
+    remove_legacy_install(home)
+
+    config_dir = home / ".config" / APP_NAME
+    if clean_config:
+        if str(home) not in ("", "/") and config_dir.is_dir():
+            log(f"Removing configuration directory {config_dir}...")
+            shutil.rmtree(config_dir, ignore_errors=True)
+        else:
+            log(f"Configuration directory not found: {config_dir}")
+    else:
+        log(f"Configuration preserved at {config_dir}")
+
+    log("Let-X uninstalled successfully.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="setup",
+        description=(
+            "Install or uninstall Let-X using the python3-pep517 build style. "
+            "Requires root; asks for a password through sudo when needed."
+        ),
+    )
+    action_group = parser.add_mutually_exclusive_group()
+    action_group.add_argument(
+        "-i",
+        "--install",
+        action="store_true",
+        help="Build a wheel and install Let-X system-wide (default).",
+    )
+    action_group.add_argument(
+        "-u",
+        "--uninstall",
+        action="store_true",
+        help="Remove installed Let-X files.",
+    )
+    parser.add_argument(
+        "-c",
+        "--clean-config",
+        action="store_true",
+        help="Also remove ~/.config/letx when uninstalling.",
+    )
+
+    args = parser.parse_args(argv)
+    action = "uninstall" if args.uninstall else "install"
+    if action != "uninstall" and args.clean_config:
+        parser.error("--clean-config can only be used with --uninstall")
+
+    require_root(sys.argv[1:] if argv is None else argv)
+
+    destdir = os.environ.get("DESTDIR") or "/"
+    if action == "uninstall":
+        return uninstall_letx(destdir, args.clean_config)
+    return install_letx(destdir)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
