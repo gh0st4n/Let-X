@@ -1,107 +1,314 @@
-#!/usr/bin/env python3
-from letx.src.config import BASE_URL, DB_DIR, JSON_FILES, CONFIG_DIR
-from letx.src.utility import ensure_dirs, fetch_url, load_json, find_package, parse_template, format_dependencies
+"""Business logic for Let-X commands. Output is rendered by output.py."""
 
-def cmd_update_db():
-    """Function: letx update (Updates the JSON database)"""
-    print("🗘 Updating VUR database...")
-    ensure_dirs()
-    for filename in JSON_FILES:
-        url = f"{BASE_URL}/{filename}"
-        print(f"   ⤓ Downloading {filename}...")
-        content = fetch_url(url)
-        with open(DB_DIR / filename, 'w', encoding='utf-8') as f:
-            f.write(content)
-    print("✔ Database successfully updated!")
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
-def cmd_update_pkg(pkg_name):
-    """Function: letx update <pkg_name> (Update template package)"""
-    pkg = find_package(pkg_name)
-    if not pkg:
-        print(f"✗ Package '{pkg_name}' not found in the database")
-        return
-    
-    path = pkg.get("path")
-    template_url = f"{BASE_URL}/{path}/template"
-    local_path = CONFIG_DIR / path / "template"
-    
-    local_path.parent.mkdir(parents=True, exist_ok=True)
-    print(f"🗘 Updating template for '{pkg_name}'...")
-    content = fetch_url(template_url)
-    with open(local_path, 'w', encoding='utf-8') as f:
-        f.write(content)
-    print(f"✔ Template '{pkg_name}' has been successfully updated at: {local_path}")
+from letx.src import backend
+from letx.src.config import Config, load_config
+from letx.src.errors import CommandError, UsageError
+from letx.src.repositories import (
+    KIND_BINARY,
+    KIND_SOURCE,
+    ORIGIN_EXTERNAL,
+    ORIGIN_VUR,
+    PackageRecord,
+    RepositoryManager,
+    SyncReport,
+)
+from letx.src.utility import parse_template, safe_join, safe_relative_path
 
-def cmd_get(pkg_name):
-    """Function: letx get <pkg_name> (Retrieves a package template)"""
-    cmd_update_pkg(pkg_name)
 
-def cmd_search(query):
-    """Function: letx search <query> (Searches by name, description, or category)"""
-    packages = load_json("packages.json")
-    query = query.lower()
-    results = []
-    
-    for pkg in packages:
-        name = pkg.get("name", "").lower()
-        desc = pkg.get("description", "").lower()
-        cat = pkg.get("category", "").lower()
-        if query in name or query in desc or query in cat:
-            results.append(pkg)
-            
-    if not results:
-        print(f"🔍︎ No packages match '{query}'.")
-        return
-        
-    print(f"🔍︎ Found {len(results)} package(s) for '{query}':\n")
-    print(f"{'PACKAGE NAME':<30} | {'CATEGORY':<10} | {'DESCRIPTION'}")
-    print("-" * 80)
-    for pkg in results[:20]:
-        name = pkg.get("name")
-        cat = pkg.get("category")
-        desc = pkg.get("description")
-        desc = desc[:45] + "..." if len(desc) > 45 else desc
-        print(f"{name:<30} | {cat:<10} | {desc}")
-        
-    if len(results) > 20:
-        print(f"\n... and {len(results) - 20} other packages.")
+@dataclass(frozen=True)
+class DownloadedPackage:
+    package: dict
+    directory: Path
+    record: PackageRecord | None = None
 
-def cmd_info(pkg_name):
-    """Function: letx info <pkg_name> (Displays detailed package information)"""
-    pkg = find_package(pkg_name)
-    if not pkg:
-        print(f"✗ Package '{pkg_name}' not found in database.")
-        return
-        
-    path = pkg.get("path")
-    local_template = CONFIG_DIR / path / "template"
-    
-    if not local_template.exists():
-        print(f" Local template not found. Downloading template '{pkg_name}' first...")
-        cmd_get(pkg_name)
-        
+
+@dataclass(frozen=True)
+class PackageInfo:
+    package: dict
+    template: dict
+    template_path: Path | None
+    downloaded: bool
+    record: PackageRecord | None = None
+    alternatives: tuple[str, ...] = ()
+    binary_available: bool = False
+
+
+@dataclass(frozen=True)
+class RepositoryInfo:
+    name: str
+    kind: str
+    enabled: bool
+    priority: int | None
+    url: str
+
+
+def _record_to_package_dict(record: PackageRecord) -> dict:
+    metadata = record.metadata
+    archs = metadata.get("archs", [])
+    if isinstance(archs, str):
+        archs = archs.split()
+    if not isinstance(archs, list):
+        archs = []
+    return {
+        "name": record.name,
+        "version": record.version or "N/A",
+        "archs": [str(arch) for arch in archs],
+        "description": record.description,
+        "maintainer": metadata.get("maintainer", ""),
+        "distributor": metadata.get("distributor", ""),
+        "homepage": metadata.get("homepage", ""),
+        "category": record.category or "",
+        "kind": record.kind,
+        "origin": record.origin_label,
+        "repository": record.repository,
+    }
+
+
+def _local_source_location(
+    config: Config, record: PackageRecord
+) -> tuple[Path, str]:
+    if record.origin == ORIGIN_VUR:
+        if not record.path:
+            raise CommandError(
+                f"Package '{record.name}' has no source path in the database."
+            )
+        relative_path = safe_relative_path(record.path)
+        directory = safe_join(
+            config.paths.template_dir, relative_path.as_posix()
+        )
+        return directory, "template"
+    if record.origin == ORIGIN_EXTERNAL:
+        relative = f"{record.repository}/{record.name}"
+        directory = safe_join(config.paths.external_dir, relative)
+        template_name = record.metadata.get("template_file", "template")
+        if (
+            not isinstance(template_name, str)
+            or Path(template_name).name != template_name
+            or template_name in {".", ".."}
+        ):
+            template_name = "template"
+        return directory, template_name
+    raise CommandError(
+        f"Package '{record.name}' from origin '{record.origin}' has no source template."
+    )
+
+
+def _retrieve_record(
+    manager: RepositoryManager, config: Config, record: PackageRecord
+) -> Path:
+    directory, _ = _local_source_location(config, record)
+    return manager.retrieve(record, directory)
+
+
+def sync_database() -> SyncReport:
+    """Fetch and atomically cache configured repository metadata."""
+    config = load_config()
+    manager = RepositoryManager(config)
+    return manager.sync()
+
+
+def update_package(pkg_name: str) -> DownloadedPackage:
+    """Download template, files, and patches for one source package."""
+    config = load_config()
+    manager = RepositoryManager(config)
+    record = manager.find_source(pkg_name)
+    if record is None:
+        binary = manager.find_binary(pkg_name)
+        if binary is not None:
+            raise CommandError(
+                f"Package '{pkg_name}' is available as a binary package in the "
+                "official Void repository, but no source template was found."
+            )
+        raise CommandError(
+            f"Package '{pkg_name}' not found in configured repositories."
+        )
+
+    directory = _retrieve_record(manager, config, record)
+    return DownloadedPackage(
+        package=_record_to_package_dict(record),
+        directory=directory,
+        record=record,
+    )
+
+
+def get_package(pkg_name: str) -> DownloadedPackage:
+    """Retrieve package template and files (alias of update_package)."""
+    return update_package(pkg_name)
+
+
+def search_packages(query: str) -> list[PackageRecord]:
+    """Search cached repository metadata by name, description, or category."""
+    config = load_config()
+    manager = RepositoryManager(config)
+    return manager.search(query)
+
+
+def list_packages(selector: str | None = None) -> list[PackageRecord]:
+    """List all packages or only packages in one configured category."""
+    config = load_config()
+    manager = RepositoryManager(config)
+    if selector is not None and selector != "all":
+        if selector not in config.categories:
+            allowed = ", ".join(config.categories)
+            raise UsageError(
+                f"unknown list category '{selector}'. Use one of: {allowed}; "
+                "use 'repos' for repositories."
+            )
+        return manager.list_packages(selector)
+    return manager.list_packages(None)
+
+
+def list_repositories() -> list[RepositoryInfo]:
+    """Return configured VUR, official, and external repositories."""
+    config = load_config()
+    repositories = [
+        RepositoryInfo(
+            name="vur",
+            kind="source",
+            enabled=config.vur.enabled,
+            priority=None,
+            url=config.vur.base_url,
+        ),
+        RepositoryInfo(
+            name="void_repo",
+            kind="binary",
+            enabled=config.void_repo.enabled,
+            priority=None,
+            url=config.void_repo.url,
+        ),
+    ]
+    for repo in sorted(config.external_repositories, key=lambda item: item.priority):
+        repositories.append(
+            RepositoryInfo(
+                name=repo.name,
+                kind="external",
+                enabled=repo.enabled,
+                priority=repo.priority,
+                url=repo.url,
+            )
+        )
+    return repositories
+
+
+def get_package_info(pkg_name: str) -> PackageInfo:
+    """Return package metadata and parsed template fields, if a template exists."""
+    config = load_config()
+    manager = RepositoryManager(config)
+    matches = manager.exact_matches(pkg_name)
+    if not matches:
+        raise CommandError(f"Package '{pkg_name}' not found in configured repositories.")
+
+    source = next((record for record in matches if record.kind == KIND_SOURCE), None)
+    binary = next((record for record in matches if record.kind == KIND_BINARY), None)
+
+    if source is None:
+        assert binary is not None
+        metadata = binary.metadata
+        run_depends = metadata.get("run_depends", [])
+        if isinstance(run_depends, list):
+            depends = " ".join(str(entry) for entry in run_depends)
+        else:
+            depends = "N/A"
+        template_data = {
+            "revision": "N/A",
+            "build_style": "N/A",
+            "hostmakedepends": "N/A",
+            "makedepends": "N/A",
+            "license": metadata.get("license", "N/A") or "N/A",
+            "depends": depends or "N/A",
+        }
+        return PackageInfo(
+            package=_record_to_package_dict(binary),
+            template=template_data,
+            template_path=None,
+            downloaded=False,
+            record=binary,
+            alternatives=binary.alternatives,
+            binary_available=True,
+        )
+
+    local_dir, template_name = _local_source_location(config, source)
+    local_template = local_dir / template_name
+    downloaded = False
+    if not local_dir.exists() or not local_template.exists():
+        _retrieve_record(manager, config, source)
+        downloaded = True
     try:
-        with open(local_template, 'r', encoding='utf-8') as f:
-            template_data = parse_template(f.read())
-    except FileNotFoundError:
-        print(f"✗ Failed to read template at {local_template}")
-        return
-        
-    archs = ", ".join(pkg.get("archs", []))
-    
-    print(f"Name Package    : {pkg.get('name')}")
-    print(f"Version         : {pkg.get('version')}")
-    print(f"Revision        : {template_data.get('revision', 'N/A')}")
-    print(f"Archs           : {archs}")
-    print(f"Description     : {pkg.get('description')}")
-    print(f"Maintainer      : {pkg.get('maintainer')}")
-    print(f"Distributor     : {pkg.get('distributor')}")
-    print(f"License         : {template_data.get('license')}")
-    print(f"Homepage        : {pkg.get('homepage')}")
-    print(f"Build Style     : {template_data.get('build_style', 'N/A')}")
-    print("Hostmakedepends :")
-    print(format_dependencies(template_data.get('hostmakedepends', '')))
-    print("Makedepends     :")
-    print(format_dependencies(template_data.get('makedepends', '')))
-    print("Depends         :")
-    print(format_dependencies(template_data.get('depends', '')))
+        content = local_template.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise CommandError(
+            f"Failed to read template at {local_template}: {exc}"
+        ) from exc
+
+    return PackageInfo(
+        package=_record_to_package_dict(source),
+        template=parse_template(content),
+        template_path=local_template,
+        downloaded=downloaded,
+        record=source,
+        alternatives=source.alternatives,
+        binary_available=binary is not None,
+    )
+
+
+def forward_xbps_src(args: Sequence[str]) -> int:
+    """Forward supported arguments to the configured xbps-src backend."""
+    config = load_config()
+    return backend.run_xbps_src(config, args)
+
+
+def materialize_package(
+    pkg_name: str, *, overwrite: bool = False
+) -> backend.MaterializationResult:
+    """Download a source template and materialize it into the backend."""
+    config = load_config()
+    manager = RepositoryManager(config)
+    record = manager.find_source(pkg_name)
+    if record is None:
+        binary = manager.find_binary(pkg_name)
+        if binary is not None:
+            raise CommandError(
+                f"Package '{pkg_name}' is available as a binary package in the "
+                "official Void repository, but no source template was found."
+            )
+        raise CommandError(
+            f"Package '{pkg_name}' not found in configured repositories."
+        )
+
+    source_dir = _retrieve_record(manager, config, record)
+    return backend.materialize_template(
+        config,
+        package_name=record.name,
+        source_dir=source_dir,
+        origin=record.origin_label,
+        overwrite=overwrite,
+    )
+
+
+# Compatibility aliases for Phase 5 callers.
+prepare_backend_template = materialize_package
+stage_backend_template = materialize_package
+
+
+def resolve_dependencies(pkg_name: str, **kwargs: Any) -> Any:
+    """Resolve and report dependencies for a source package without building it."""
+    config = load_config()
+    manager = RepositoryManager(config)
+    record = manager.find_source(pkg_name)
+    if record is None and manager.find_binary(pkg_name) is None:
+        raise CommandError(
+            f"Package '{pkg_name}' not found in configured repositories."
+        )
+    root = record.name if record is not None else pkg_name
+    from letx.src import resolver
+
+    return resolver.resolve_dependencies(config, root, manager=manager, **kwargs)
+
+
+def dependency_plan(pkg_name: str, **kwargs: Any) -> Any:
+    return resolve_dependencies(pkg_name, **kwargs)

@@ -1,0 +1,856 @@
+# Let-X — Daftar Periksa Pengujian Manual
+
+## 1. Gambaran Umum Pengujian
+
+- **Tujuan:** Memverifikasi seluruh fitur Let-X yang telah diimplementasikan sebelum rilis.
+- **Status:** Pengembangan selesai hingga Fase 8; 103 pengujian otomatis lulus; belum ada build atau instalasi paket yang dilakukan.
+- **Lingkungan:** Void Linux atau host yang kompatibel, Python 3.11+, backend `xbps-src`, akses jaringan untuk pengujian langsung (*live*).
+- **Izin:** Pengguna normal untuk sebagian besar pengujian; root atau VM sekali pakai hanya untuk pengujian destruktif/backend.
+- **Keterbatasan:** Pengujian repositori langsung bergantung pada jaringan dan batas laju (*rate limit*) GitHub. Tidak ada hasil pengujian yang diklaim lulus.
+
+## 2. Persiapan Pra-Pengujian
+
+- Wajib: Python 3.11+, checkout proyek, `./letx/backend/`, direktori home pengujian sementara.
+- Wajib untuk pengujian backend: file eksekusi `./letx/backend/xbps-src`.
+- Opsional: akses jaringan, VM sekali pakai, dependensi build `xbps-src` asli.
+- Cadangan: salin `~/.config/letx`, `~/.cache/letx`, dan root proyek sebelum pengujian destruktif.
+
+## 3. Verifikasi Lingkungan Pengujian
+
+### TEST-001 — Versi Python
+**Kategori:** Environment  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi versi Python yang didukung.  
+**Prasyarat:** Akses shell.  
+**Prosedur Pengujian:**
+1. Jalankan `python3 --version`.
+2. Pastikan versinya adalah 3.11 atau lebih baru.  
+**Perintah:** `python3 --version`  
+**Hasil yang Diharapkan:** Python 3.11 atau lebih baru.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-002 — Impor proyek
+**Kategori:** Environment  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi Let-X dapat diimpor dan dijalankan.  
+**Prasyarat:** Checkout proyek.  
+**Prosedur Pengujian:**
+1. Jalankan `PYTHONPATH=. python3 letx/main.py --version`.  
+**Perintah:** `PYTHONPATH=. python3 letx/main.py --version`  
+**Hasil yang Diharapkan:** Mencetak `Let-X 1.1.0`.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-003 — File eksekusi backend
+**Kategori:** Environment  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi jalur dan izin eksekusi backend.  
+**Prasyarat:** Checkout backend.  
+**Prosedur Pengujian:**
+1. Jalankan `test -x ./letx/backend/xbps-src && echo OK`.  
+**Perintah:** `test -x ./letx/backend/xbps-src && echo OK`  
+**Hasil yang Diharapkan:** Mencetak `OK`.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+## 4. Pengujian CLI
+
+### TEST-010 — Output bantuan (Help)
+**Kategori:** CLI  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi output bantuan dan kode keluar (*exit code*).  
+**Prasyarat:** Checkout proyek.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -h`.  
+**Perintah:** `letx -h`  
+**Hasil yang Diharapkan:** Teks bantuan beserta seluruh opsi dan kode keluar 0.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-011 — Output versi
+**Kategori:** CLI  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi output versi.  
+**Prasyarat:** Checkout proyek.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -v`.  
+**Perintah:** `letx -v`  
+**Hasil yang Diharapkan:** `Let-X 1.1.0`, kode keluar 0.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-012 — Tanpa argumen
+**Kategori:** CLI  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi perilaku tanpa argumen.  
+**Prasyarat:** Checkout proyek.  
+**Prosedur Pengujian:**
+1. Jalankan `letx`.  
+**Perintah:** `letx`  
+**Hasil yang Diharapkan:** Output bantuan dan kode keluar 0.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-013 — Opsi pencarian pendek dan panjang
+**Kategori:** CLI  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi parsing opsi pencarian.  
+**Prasyarat:** Basis data yang sudah di-cache.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -s browser`.
+2. Jalankan `letx --search browser`.  
+**Perintah:** `letx -s browser`  
+**Hasil yang Diharapkan:** Hasil pencarian yang sama untuk kedua bentuk.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-014 — Opsi ambil (get) pendek dan panjang
+**Kategori:** CLI  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi parsing opsi get.  
+**Prasyarat:** Basis data yang sudah di-cache.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -g dinit`.
+2. Jalankan `letx --get dinit`.  
+**Perintah:** `letx -g dinit`  
+**Hasil yang Diharapkan:** Perilaku pengambilan template yang sama.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-015 — Opsi info pendek dan panjang
+**Kategori:** CLI  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi parsing opsi info.  
+**Prasyarat:** Basis data yang sudah di-cache.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -i dinit`.
+2. Jalankan `letx --info dinit`.  
+**Perintah:** `letx -i dinit`  
+**Hasil yang Diharapkan:** Informasi paket yang sama.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-016 — Opsi daftar (list)
+**Kategori:** CLI  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi pemilih (*selector*) daftar.  
+**Prasyarat:** Basis data yang sudah di-cache.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -l`.
+2. Jalankan `letx -l core`.
+3. Jalankan `letx -l repos`.  
+**Perintah:** `letx -l`  
+**Hasil yang Diharapkan:** Semua paket, paket per kategori, dan daftar repositori.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-017 — Opsi sinkronisasi (sync)
+**Kategori:** CLI  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi sinkronisasi repositori.  
+**Prasyarat:** Akses jaringan, konfigurasi sementara.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -Sy`.
+2. Jalankan `letx --Sync`.  
+**Perintah:** `letx -Sy`  
+**Hasil yang Diharapkan:** Metadata diperbarui atau laporan kegagalan yang jelas.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-018 — Penerusan ke backend
+**Kategori:** CLI  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi penerusan perintah ke `xbps-src`.  
+**Prasyarat:** Backend yang valid.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -xs show mcpelauncher`.
+2. Jalankan `letx --xbps-src chroot`.  
+**Perintah:** `letx -xs show mcpelauncher`  
+**Hasil yang Diharapkan:** Output backend dan kode keluar yang diteruskan.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-019 — Opsi yang berkonflik
+**Kategori:** CLI  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi penolakan konflik opsi.  
+**Prasyarat:** Checkout proyek.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -g foo -s bar`.  
+**Perintah:** `letx -g foo -s bar`  
+**Hasil yang Diharapkan:** Kode keluar 2 dan pesan konflik.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-020 — Argumen yang kurang
+**Kategori:** CLI  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi penanganan argumen yang hilang.  
+**Prasyarat:** Checkout proyek.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -g`.
+2. Jalankan `letx -xs`.  
+**Perintah:** `letx -g`  
+**Hasil yang Diharapkan:** Kode keluar 2.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-021 — Subperintah lama (legacy)
+**Kategori:** CLI  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi penerjemahan perintah lama.  
+**Prasyarat:** Basis data yang sudah di-cache.  
+**Prosedur Pengujian:**
+1. Jalankan `letx search browser`.
+2. Jalankan `letx update`.
+3. Jalankan `letx get dinit`.
+4. Jalankan `letx info dinit`.  
+**Perintah:** `letx search browser`  
+**Hasil yang Diharapkan:** Perintah lama berperilaku sesuai dokumentasi.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+## 5. Pengujian Manajemen Konfigurasi
+
+### TEST-030 — Pembuatan konfigurasi default
+**Kategori:** Configuration  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi pembuatan konfigurasi default.  
+**Prasyarat:** Direktori home sementara.  
+**Prosedur Pengujian:**
+1. Hapus `~/.config/letx/letx.conf`.
+2. Jalankan perintah apa pun yang membutuhkan konfigurasi.  
+**Perintah:** `HOME=/tmp/letx-test letx -l repos`  
+**Hasil yang Diharapkan:** Konfigurasi default dibuat tanpa menimpa file yang sudah ada.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-031 — TOML tidak valid
+**Kategori:** Configuration  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi kegagalan yang aman pada TOML yang tidak valid.  
+**Prasyarat:** File konfigurasi sementara.  
+**Prosedur Pengujian:**
+1. Tulis TOML yang tidak valid ke jalur konfigurasi.
+2. Jalankan `letx -l repos`.  
+**Perintah:** `HOME=/tmp/letx-test letx -l repos`  
+**Hasil yang Diharapkan:** ConfigError disertai kolom (*field*) dan petunjuk; kode keluar 1.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-032 — Deteksi otomatis backend
+**Kategori:** Configuration  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi deteksi otomatis jalur backend.  
+**Prasyarat:** Backend tersedia.  
+**Prosedur Pengujian:**
+1. Atur `xbps_src.path = "AUTO-DETECT"`.
+2. Jalankan `letx -xs show mcpelauncher`.  
+**Perintah:** `letx -xs show mcpelauncher`  
+**Hasil yang Diharapkan:** Backend terdeteksi dan berjalan.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-033 — Migrasi basis data lama
+**Kategori:** Configuration  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi migrasi basis data lama.  
+**Prasyarat:** File lama `~/.config/letx/db/packages.json`.  
+**Prosedur Pengujian:**
+1. Tempatkan file lama.
+2. Jalankan `letx -l`.  
+**Perintah:** `letx -l`  
+**Hasil yang Diharapkan:** File disalin tanpa menimpa atau menghapus.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+## 6. Pengujian Manajemen Repositori
+
+### TEST-040 — Sinkronisasi resmi dan VUR
+**Kategori:** Repository  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi sinkronisasi repositori resmi dan VUR.  
+**Prasyarat:** Akses jaringan, home sementara.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -Sy`.  
+**Perintah:** `letx -Sy`  
+**Hasil yang Diharapkan:** `void_repo` dan `vur` diperbarui tanpa kegagalan.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-041 — Sinkronisasi repositori eksternal
+**Kategori:** Repository  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi sinkronisasi GitHub eksternal.  
+**Prasyarat:** Repositori eksternal telah dikonfigurasi.  
+**Prosedur Pengujian:**
+1. Tambahkan repositori eksternal ke konfigurasi.
+2. Jalankan `letx -Sy`.  
+**Perintah:** `letx -Sy`  
+**Hasil yang Diharapkan:** Repositori eksternal diperbarui atau kegagalan jelas.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-042 — Pencarian offline
+**Kategori:** Repository  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi pencarian dari cache.  
+**Prasyarat:** Cache telah disinkronkan.  
+**Prosedur Pengujian:**
+1. Putuskan jaringan.
+2. Jalankan `letx -s browser`.  
+**Perintah:** `letx -s browser`  
+**Hasil yang Diharapkan:** Hasil berasal dari cache tanpa jaringan.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-043 — Basis data tidak ada
+**Kategori:** Repository  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi penanganan basis data yang hilang.  
+**Prasyarat:** Tidak ada `packages.json`.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -s browser`.  
+**Perintah:** `letx -s browser`  
+**Hasil yang Diharapkan:** Pesan basis data tidak ditemukan yang jelas dan kode keluar 1.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-044 — Pemisahan biner dan sumber
+**Kategori:** Repository  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi pembedaan biner/sumber.  
+**Prasyarat:** Cache telah disinkronkan.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -i dinit`.  
+**Perintah:** `letx -i dinit`  
+**Hasil yang Diharapkan:** Menampilkan keduanya (biner dan sumber) jika tersedia.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-045 — Mengambil paket khusus biner
+**Kategori:** Repository  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi paket biner tidak diunduh sebagai sumber.  
+**Prasyarat:** Cache telah disinkronkan.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -g dinit` jika hanya biner yang ada.  
+**Perintah:** `letx -g dinit`  
+**Hasil yang Diharapkan:** Error yang menjelaskan paket hanya tersedia dalam bentuk biner.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-046 — Pelestarian cache saat sinkronisasi gagal
+**Kategori:** Repository  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi sinkronisasi yang gagal tetap mempertahankan cache lama.  
+**Prasyarat:** Cache valid dan konfigurasi repositori tidak valid.  
+**Prosedur Pengujian:**
+1. Konfigurasikan URL eksternal yang tidak valid.
+2. Jalankan `letx -Sy`.  
+**Perintah:** `letx -Sy`  
+**Hasil yang Diharapkan:** Kegagalan dilaporkan; cache lama tetap ada.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+## 7. Pengujian Backend XBPS-SRC
+
+### TEST-050 — Validasi backend
+**Kategori:** Backend  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi validasi jalur dan file eksekusi backend.  
+**Prasyarat:** Backend valid.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -xs show mcpelauncher`.  
+**Perintah:** `letx -xs show mcpelauncher`  
+**Hasil yang Diharapkan:** Backend berjalan atau melaporkan error yang jelas.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-051 — Backend dinonaktifkan
+**Kategori:** Backend  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi penanganan backend yang dinonaktifkan.  
+**Prasyarat:** `xbps_src.enabled = false`.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -xs show mcpelauncher`.  
+**Perintah:** `letx -xs show mcpelauncher`  
+**Hasil yang Diharapkan:** Kode keluar 3; tidak ada subproses yang dijalankan.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-052 — Operasi tidak didukung
+**Kategori:** Backend  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi daftar izin (*allowlist*) operasi.  
+**Prasyarat:** Backend valid.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -xs zap`.  
+**Perintah:** `letx -xs zap`  
+**Hasil yang Diharapkan:** Kode keluar 2 dan daftar operasi yang didukung.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-053 — Materialisasi template
+**Kategori:** Backend  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi materialisasi template yang aman.  
+**Prasyarat:** Backend sementara dan template sumber.  
+**Prosedur Pengujian:**
+1. Materialisasikan contoh template melalui API backend.
+2. Periksa `srcpkgs/<pkg>/template`.  
+**Perintah:** `python3 -c "from letx.src import backend; ..."`  
+**Hasil yang Diharapkan:** File disalin dan manifes dicatat.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-054 — Konflik template tidak terkelola
+**Kategori:** Backend  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi template yang tidak terkelola tidak ditimpa.  
+**Prasyarat:** Template tidak terkelola yang sudah ada.  
+**Prosedur Pengujian:**
+1. Buat `srcpkgs/foo/template` yang tidak terkelola.
+2. Coba lakukan materialisasi untuk `foo`.  
+**Perintah:** Memerlukan pemanggilan API Python.  
+**Hasil yang Diharapkan:** Error konflik; file yang ada tidak berubah.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-055 — Penggantian template terkelola
+**Kategori:** Backend  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi template yang terkelola dapat diganti.  
+**Prasyarat:** Template terkelola.  
+**Prosedur Pengujian:**
+1. Materialisasikan paket yang sama dua kali.  
+**Perintah:** Memerlukan pemanggilan API Python.  
+**Hasil yang Diharapkan:** Materialisasi kedua berhasil dan memperbarui manifes.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-056 — Penolakan pelarian symlink
+**Kategori:** Backend  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi penolakan symlink yang tidak aman.  
+**Prasyarat:** Pohon sumber dengan symlink yang mengarah keluar.  
+**Prosedur Pengujian:**
+1. Buat symlink yang menunjuk ke luar direktori sumber.
+2. Coba lakukan materialisasi.  
+**Perintah:** Memerlukan pemanggilan API Python.  
+**Hasil yang Diharapkan:** BackendError dan tidak ada target parsial.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-057 — Penanganan batas waktu (timeout)
+**Kategori:** Backend  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi konversi batas waktu.  
+**Prasyarat:** Perintah backend yang menggantung (*hang*).  
+**Prosedur Pengujian:**
+1. Jalankan backend dengan timeout kecil.  
+**Perintah:** Memerlukan pemanggilan API Python dengan `timeout`.  
+**Hasil yang Diharapkan:** BackendError, tidak crash.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+## 8. Pengujian Dependency Resolver
+
+### TEST-060 — Dependensi langsung
+**Kategori:** Resolver  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi parsing dependensi langsung.  
+**Prasyarat:** Cache repositori.  
+**Prosedur Pengujian:**
+1. Resolusi paket dengan dependensi yang diketahui.  
+**Perintah:** Memerlukan pemanggilan API Python.  
+**Hasil yang Diharapkan:** Dependensi langsung tercantum.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-061 — Dependensi transitif
+**Kategori:** Resolver  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi resolusi rekursif.  
+**Prasyarat:** Cache repositori.  
+**Prosedur Pengujian:**
+1. Resolusi paket dengan dependensi bersarang.  
+**Perintah:** Memerlukan pemanggilan API Python.  
+**Hasil yang Diharapkan:** Dependensi transitif disertakan.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-062 — Dependensi yang hilang
+**Kategori:** Resolver  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi pelaporan dependensi yang hilang.  
+**Prasyarat:** Cache repositori.  
+**Prosedur Pengujian:**
+1. Resolusi paket dengan dependensi yang tidak tersedia.  
+**Perintah:** Memerlukan pemanggilan API Python.  
+**Hasil yang Diharapkan:** Dependensi yang hilang dilaporkan, tidak crash.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-063 — Dependensi melingkar (circular)
+**Kategori:** Resolver  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi deteksi siklus.  
+**Prasyarat:** Cache repositori dengan siklus.  
+**Prosedur Pengujian:**
+1. Resolusi paket dengan dependensi melingkar.  
+**Perintah:** Memerlukan pemanggilan API Python.  
+**Hasil yang Diharapkan:** Siklus dilaporkan.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-064 — Klasifikasi biner vs sumber
+**Kategori:** Resolver  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi klasifikasi jenis dependensi.  
+**Prasyarat:** Cache repositori.  
+**Prosedur Pengujian:**
+1. Resolusi `mcpelauncher-ui`.  
+**Perintah:** Memerlukan pemanggilan API Python.  
+**Hasil yang Diharapkan:** `mcpelauncher` sebagai sumber, dependensi Qt sebagai biner.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+## 9. Pengujian Integrasi
+
+### TEST-070 — CLI ke konfigurasi
+**Kategori:** Integration  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi pemuatan konfigurasi melalui CLI.  
+**Prasyarat:** Home sementara.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -l repos` dengan konfigurasi sementara.  
+**Perintah:** `HOME=/tmp/letx-test letx -l repos`  
+**Hasil yang Diharapkan:** Repositori terdaftar tanpa error.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-071 — Repositori ke persiapan backend
+**Kategori:** Integration  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi pengambilan sumber lalu materialisasi.  
+**Prasyarat:** Paket ter-cache dan backend sementara.  
+**Prosedur Pengujian:**
+1. Ambil template sumber.
+2. Materialisasikan ke dalam backend.  
+**Perintah:** Memerlukan CLI dan API Python.  
+**Hasil yang Diharapkan:** Template ada di `srcpkgs/` dan manifes diperbarui.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-072 — Dependency resolver ke materialisasi
+**Kategori:** Integration  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi output resolver dapat memandu persiapan.  
+**Prasyarat:** Cache repositori dan backend sementara.  
+**Prosedur Pengujian:**
+1. Resolusi `mcpelauncher-ui`.
+2. Siapkan template sumber yang teridentifikasi.  
+**Perintah:** Memerlukan API Python.  
+**Hasil yang Diharapkan:** Template sumber dimaterialisasikan; dependensi biner teridentifikasi.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+## 10. Pengujian Penanganan Error dan Pemulihan
+
+### TEST-080 — Jaringan terputus
+**Kategori:** Error Handling  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi penanganan kegagalan sinkronisasi.  
+**Prasyarat:** Tidak ada jaringan.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -Sy` secara offline.  
+**Perintah:** `letx -Sy`  
+**Hasil yang Diharapkan:** Kegagalan jelas dan cache tetap terjaga.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-081 — Konfigurasi rusak
+**Kategori:** Error Handling  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi penanganan konfigurasi rusak.  
+**Prasyarat:** File konfigurasi tidak valid.  
+**Prosedur Pengujian:**
+1. Tulis TOML tidak valid.
+2. Jalankan `letx -l repos`.  
+**Perintah:** `letx -l repos`  
+**Hasil yang Diharapkan:** Error jelas dan kode keluar 1.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-082 — Operasi terinterupsi
+**Kategori:** Error Handling  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi penanganan interupsi.  
+**Prasyarat:** Sinkronisasi yang berjalan lama.  
+**Prosedur Pengujian:**
+1. Mulai `letx -Sy`.
+2. Interupsi dengan Ctrl+C.  
+**Perintah:** `letx -Sy`  
+**Hasil yang Diharapkan:** Proses berhenti tanpa merusak cache yang ada.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-083 — Template tidak valid
+**Kategori:** Error Handling  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi penanganan template tidak valid.  
+**Prasyarat:** Cache repositori.  
+**Prosedur Pengujian:**
+1. Resolusi atau materialisasikan paket dengan template tidak valid.  
+**Perintah:** Memerlukan pemanggilan API.  
+**Hasil yang Diharapkan:** Error jelas atau dilewati dengan peringatan.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+## 11. Pengujian Keamanan dan Keselamatan Sistem
+
+### TEST-090 — Ketahanan terhadap shell injection
+**Kategori:** Security  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi argumen yang diteruskan tidak ditafsirkan oleh shell.  
+**Prasyarat:** Backend valid.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -xs show 'foo; rm -rf /'`.  
+**Perintah:** `letx -xs show 'foo; rm -rf /'`  
+**Hasil yang Diharapkan:** Argumen diperlakukan sebagai literal; tidak ada eksekusi shell.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-091 — Path traversal
+**Kategori:** Security  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi penolakan path traversal.  
+**Prasyarat:** Checkout proyek.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -g ../etc/passwd`.  
+**Perintah:** `letx -g ../etc/passwd`  
+**Hasil yang Diharapkan:** Kode keluar 2.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-092 — Penolakan byte NUL
+**Kategori:** Security  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi penolakan byte NUL.  
+**Prasyarat:** Shell Python.  
+**Prosedur Pengujian:**
+1. Panggil argumen yang mengandung byte NUL.  
+**Perintah:** Memerlukan pemanggilan Python.  
+**Hasil yang Diharapkan:** Error penggunaan (*usage error*).  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-093 — Input repositori tidak tepercaya
+**Kategori:** Security  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi metadata repositori yang tidak aman ditolak.  
+**Prasyarat:** Konfigurasi dan cache sementara.  
+**Prosedur Pengujian:**
+1. Sisipkan metadata repositori yang tidak valid.
+2. Jalankan sinkronisasi atau pencarian.  
+**Perintah:** `letx -Sy`  
+**Hasil yang Diharapkan:** Error validasi; tidak ada operasi file yang tidak aman.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-094 — Perlindungan template tidak terkelola
+**Kategori:** Security  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi template yang tidak terkelola tetap terlindungi.  
+**Prasyarat:** Template tidak terkelola.  
+**Prosedur Pengujian:**
+1. Coba lakukan materialisasi di atas template yang tidak terkelola.  
+**Perintah:** Memerlukan API Python.  
+**Hasil yang Diharapkan:** Error konflik; file tetap ada.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+## 12. Pengujian Performa dan Sumber Daya
+
+### TEST-100 — Waktu startup CLI
+**Kategori:** Performance  
+**Prioritas:** Rendah  
+**Tujuan:** Mengukur waktu startup.  
+**Prasyarat:** Checkout proyek.  
+**Prosedur Pengujian:**
+1. Jalankan `time letx --version`.  
+**Perintah:** `time letx --version`  
+**Hasil yang Diharapkan:** Waktu startup yang wajar.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-101 — Durasi sinkronisasi
+**Kategori:** Performance  
+**Prioritas:** Sedang  
+**Tujuan:** Mengukur durasi sinkronisasi repositori.  
+**Prasyarat:** Akses jaringan.  
+**Prosedur Pengujian:**
+1. Ukur waktu `letx -Sy`.  
+**Perintah:** `time letx -Sy`  
+**Hasil yang Diharapkan:** Selesai dalam waktu yang dapat diterima.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-102 — Pohon dependensi besar
+**Kategori:** Performance  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi resolver pada set dependensi besar.  
+**Prasyarat:** Cache repositori.  
+**Prosedur Pengujian:**
+1. Resolusi paket dengan banyak dependensi.  
+**Perintah:** Memerlukan API Python.  
+**Hasil yang Diharapkan:** Selesai tanpa penggunaan memori berlebihan.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+## 13. Pengujian End-to-End
+
+### TEST-110 — Inisialisasi dan inspeksi
+**Kategori:** End-to-End  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi alur kerja dasar.  
+**Prasyarat:** Home sementara.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -l repos`.
+2. Jalankan `letx -Sy`.
+3. Jalankan `letx -s browser`.  
+**Perintah:** `letx -l repos`  
+**Hasil yang Diharapkan:** Konfigurasi, sinkronisasi, dan pencarian berfungsi.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-111 — Alur kerja mcpelauncher-ui
+**Kategori:** End-to-End  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi alur kerja contoh paket tanpa build.  
+**Prasyarat:** Cache repositori dan backend sementara.  
+**Prosedur Pengujian:**
+1. Cari `mcpelauncher-ui`.
+2. Tampilkan info.
+3. Resolusi dependensi.
+4. Siapkan template.  
+**Perintah:** `letx -s mcpelauncher-ui`  
+**Hasil yang Diharapkan:** Pencarian, info, resolusi, dan persiapan berhasil.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-112 — Konsistensi operasi berulang
+**Kategori:** End-to-End  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi operasi berulang tetap konsisten.  
+**Prasyarat:** Backend sementara.  
+**Prosedur Pengujian:**
+1. Materialisasikan template terkelola yang sama dua kali.  
+**Perintah:** Memerlukan API Python.  
+**Hasil yang Diharapkan:** Operasi kedua berhasil dan memperbarui manifes.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+## 14. Pengujian Regresi
+
+### TEST-120 — Regresi dependensi N/A
+**Kategori:** Regression  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi `N/A` tidak di-parse sebagai dependensi.  
+**Prasyarat:** Contoh template.  
+**Prosedur Pengujian:**
+1. Parse template `mcpelauncher`.  
+**Perintah:** `python3 -c "from letx.src.utility import parse_template; print(parse_template(open('Freebuff/sample/mcpelauncher/template').read()).get('checkdepends'))"`  
+**Hasil yang Diharapkan:** `N/A` tidak dikonversi menjadi paket `N`.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-121 — Regresi CLI Fase 3
+**Kategori:** Regression  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi kontrak CLI tetap utuh.  
+**Prasyarat:** Checkout proyek.  
+**Prosedur Pengujian:**
+1. Jalankan `python3 -m unittest discover -s tests`.  
+**Perintah:** `python3 -m unittest discover -s tests`  
+**Hasil yang Diharapkan:** 103 pengujian lulus.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+## 15. Ringkasan Akhir Pengujian
+
+| Kategori | Total Pengujian | Lulus | Gagal | Belum Diuji |
+|---|---:|---:|---:|---:|
+| Environment | 3 |  |  |  |
+| CLI | 12 |  |  |  |
+| Configuration | 4 |  |  |  |
+| Repository | 7 |  |  |  |
+| Backend | 8 |  |  |  |
+| Resolver | 5 |  |  |  |
+| Integration | 3 |  |  |  |
+| Error Handling | 4 |  |  |  |
+| Security | 5 |  |  |  |
+| Performance | 3 |  |  |  |
+| End-to-End | 3 |  |  |  |
+| Regression | 2 |  |  |  |

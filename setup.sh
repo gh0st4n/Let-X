@@ -30,6 +30,7 @@ USER_PYTHON_SCRIPT_DIR="$USER_INSTALL_DIR/lib/$APP_NAME"
 BIN_DIR="$INSTALL_DIR/bin"
 USER_BIN_DIR="$USER_INSTALL_DIR/bin"
 CONFIG_DIR="$REAL_HOME/.config/$APP_NAME"
+CACHE_DIR="$REAL_HOME/.cache/$APP_NAME"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Functions
@@ -59,13 +60,13 @@ log_error() { echo -e "${RED}[ERROR]${NC} $1"; }
 check_dependencies() {
     log_info "Checking dependencies..."
     if ! command -v python3 &> /dev/null; then
-        log_error "Python 3 is not installed. Please install Python 3.10 or higher."
+        log_error "Python 3 is not installed. Please install Python 3.11 or higher."
         exit 1
     fi
     
     PYTHON_VERSION=$(python3 -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
-    if [ "$(printf '%s\n' "3.10" "$PYTHON_VERSION" | sort -V | head -n1)" != "3.10" ]; then
-        log_error "Python 3.10 or higher is required. Found Python $PYTHON_VERSION"
+    if [ "$(printf '%s\n' "3.11" "$PYTHON_VERSION" | sort -V | head -n1)" != "3.11" ]; then
+        log_error "Python 3.11 or higher is required. Found Python $PYTHON_VERSION"
         exit 1
     fi
     log_info "Python $PYTHON_VERSION found."
@@ -81,7 +82,8 @@ create_directories() {
         mkdir -p "$USER_PYTHON_SCRIPT_DIR"
         mkdir -p "$USER_BIN_DIR"
     fi
-    mkdir -p "$CONFIG_DIR/db" "$CONFIG_DIR/core" "$CONFIG_DIR/extra" "$CONFIG_DIR/multilib"
+    mkdir -p "$CONFIG_DIR/conf/db" "$CONFIG_DIR/add-pkgs" "$CONFIG_DIR/core" "$CONFIG_DIR/extra" "$CONFIG_DIR/multilib"
+    mkdir -p "$CACHE_DIR"
     log_info "Directories created successfully."
 }
 
