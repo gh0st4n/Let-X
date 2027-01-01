@@ -1,0 +1,31 @@
+# Template file for 'letx'
+pkgname=letx
+version=2.0.0
+revision=1
+build_style=python3-pep517
+hostmakedepends="python3-build python3-installer python3-setuptools python3-wheel"
+depends="python3 xbps bash git ca-certificates"
+short_desc="CLI Tools - VUR Helper"
+maintainer="gh0st4n <darskevoid@gmail.com>"
+distributor="gh0st4n <darskevoid@gmail.com>"
+license="GPL-3.0"
+homepage="https://github.com/gh0st4n/Let-X"
+distfiles="https://github.com/gh0st4n/Let-X/archive/refs/tags/v${version}.tar.gz"
+# TODO: ganti dengan hasil `xgensum -i letx` setelah tag v2.0.0 di-push.
+checksum=badbadbadbadbadbadbadbadbadbadbadbadbadbadbadbadbadbadbadbadbadb
+
+post_install() {
+	vlicense LICENSE
+
+	# Backend statis xbps-src untuk Let-X.
+	vmkdir usr/share/letx/backend
+	vmkdir usr/share/letx/backend/srcpkgs
+	vcopy letx/backend/xbps-src usr/share/letx/backend
+	vcopy letx/backend/COPYING usr/share/letx/backend
+	vcopy letx/backend/common usr/share/letx/backend
+	vcopy letx/backend/etc usr/share/letx/backend
+	vcopy letx/backend/srcpkgs/base-chroot usr/share/letx/backend/srcpkgs
+	vcopy letx/backend/srcpkgs/base-files usr/share/letx/backend/srcpkgs
+	vcopy letx/backend/srcpkgs/xbps-triggers usr/share/letx/backend/srcpkgs
+	printf '%s\n' "${version}" > "${PKGDESTDIR}/usr/share/letx/backend/.letx-version"
+}

@@ -61,13 +61,39 @@ def print_sync_report(report: Any) -> None:
 
 def print_get_start(pkg_name: str) -> None:
     print(
-        f"🗘 Updating package '{pkg_name}' "
+        f"🗘 Getting package '{pkg_name}' "
         "(fetching template, files & patches)..."
     )
 
 
-def print_get_done(pkg_name: str, directory: Any) -> None:
-    print(f"✔ Package '{pkg_name}' has been successfully updated at: {directory}")
+def _record_repository(record: Any) -> str:
+    if record is None:
+        return ""
+    repository = getattr(record, "repository", "") or ""
+    origin = getattr(record, "origin", "") or ""
+    if not repository:
+        return ""
+    if origin and origin != repository:
+        return f" from repository '{repository}' ({origin})"
+    return f" from repository '{repository}'"
+
+
+def print_get_done(
+    pkg_name: str, directory: Any, *, record: Any = None
+) -> None:
+    source = _record_repository(record)
+    print(
+        f"✔ Package '{pkg_name}'{source} has been successfully retrieved "
+        f"at: {directory}"
+    )
+
+
+def print_repository_added(repository: Any) -> None:
+    print(
+        f"✔ Repository '{repository.name}' added with priority "
+        f"{repository.priority}: {repository.url}"
+    )
+    print("Run 'letx -Sy' to synchronize the new repository.")
 
 
 def print_info_downloaded(pkg_name: str) -> None:
@@ -181,6 +207,10 @@ def print_repositories(repositories: Iterable[Any]) -> None:
             f"{repo.name:<18} | {repo.kind:<10} | {enabled:<7} | "
             f"{priority:<8} | {repo.url}"
         )
+
+
+def print_built_package(package_name: str, binary_path: Any) -> None:
+    print(f"✔ Binary package '{package_name}' created at: {binary_path}")
 
 
 def print_backend_failure(target: str, exit_code: int) -> None:

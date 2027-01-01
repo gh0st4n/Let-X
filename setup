@@ -23,6 +23,18 @@ import tempfile
 
 APP_NAME = "letx"
 REPO_DIR = pathlib.Path(__file__).resolve().parent
+if str(REPO_DIR) not in sys.path:
+    sys.path.insert(0, str(REPO_DIR))
+
+from letx import __version__  # noqa: E402
+from letx.src.backend_store import (  # noqa: E402
+    SYSTEM_BACKEND_INSTALL_REL,
+    install_system_backend,
+    uninstall_system_backend,
+    validate_backend_source,
+)
+
+BACKEND_SOURCE = REPO_DIR / "letx" / "backend"
 LEGACY_LAUNCHER_MARKER = "from letx.main import main"
 BUILD_PACKAGES = [
     "python3-build",
@@ -165,11 +177,51 @@ def remove_legacy_install(home: pathlib.Path) -> None:
         remove_legacy_package(local_dir / "lib" / APP_NAME)
 
 
+def install_backend(destdir: str) -> pathlib.Path | None:
+    missing = validate_backend_source(BACKEND_SOURCE)
+    if missing:
+        error(
+            "Backend source is incomplete at "
+            f"{BACKEND_SOURCE}; missing: {', '.join(missing)}"
+        )
+        return None
+
+    target = pathlib.Path(destdir) / SYSTEM_BACKEND_INSTALL_REL
+    log(f"Installing static xbps-src backend to {target}")
+    try:
+        return install_system_backend(BACKEND_SOURCE, destdir, __version__)
+    except (OSError, ValueError) as exc:
+        error(f"Backend installation failed: {exc}")
+        return None
+
+
+def uninstall_backend(destdir: str) -> bool:
+    target = pathlib.Path(destdir) / SYSTEM_BACKEND_INSTALL_REL
+    try:
+        removed = uninstall_system_backend(destdir)
+    except (OSError, ValueError) as exc:
+        error(f"Backend removal failed: {exc}")
+        return False
+    if removed:
+        log(f"Removed system backend {target}")
+    else:
+        log("System backend is not installed.")
+    return True
+
+
 def install_letx(destdir: str) -> int:
     python_bin = select_python()
     if not check_python(python_bin):
         return 1
     if not ensure_build_tools(python_bin):
+        return 1
+
+    missing_backend = validate_backend_source(BACKEND_SOURCE)
+    if missing_backend:
+        error(
+            "Backend source is incomplete at "
+            f"{BACKEND_SOURCE}; missing: {', '.join(missing_backend)}"
+        )
         return 1
 
     egg_info = REPO_DIR / "letx.egg-info"
@@ -203,6 +255,17 @@ def install_letx(destdir: str) -> int:
                 error("No wheel file was produced.")
                 return 1
 
+            try:
+                found_old, removed_old = remove_wheel_files(destdir, python_bin)
+            except (OSError, subprocess.CalledProcessError) as exc:
+                error(f"Failed to inspect previous installation: {exc}")
+                return 1
+            if found_old:
+                log(
+                    "Removed previous Let-X wheel files "
+                    f"({removed_old}) before reinstall."
+                )
+
             log(
                 "Installing wheel: python3 -m installer "
                 f"--destdir {destdir} --no-compile-bytecode"
@@ -227,6 +290,9 @@ def install_letx(destdir: str) -> int:
         if not had_build_dir and build_dir.exists():
             shutil.rmtree(build_dir, ignore_errors=True)
 
+    if install_backend(destdir) is None:
+        return 1
+
     remove_legacy_install(get_real_home())
 
     if destdir == "/":
@@ -246,6 +312,11 @@ def install_letx(destdir: str) -> int:
             )
             return 1
         log(f"Let-X installed successfully: {letx_bin}")
+        log(
+            "Let-X prepares a writable backend copy at "
+            "~/.local/share/letx/backend and runtime dirs hostdir/ and "
+            "masterdir-* under ~/.config/letx/conf when xbps-src is used."
+        )
     else:
         log(f"Let-X installed into {destdir}.")
     return 0
@@ -258,58 +329,67 @@ def query_purelib(python_bin: str) -> str:
     ).strip()
 
 
+def remove_wheel_files(destdir: str, python_bin: str) -> tuple[bool, int]:
+    """Remove files recorded by a previous Let-X wheel install."""
+    purelib = query_purelib(python_bin)
+    dest = pathlib.Path(destdir)
+    site = dest / purelib.lstrip("/")
+    base = dest.resolve()
+    root = site.resolve()
+    dist_infos = sorted(site.glob("letx-*.dist-info"))
+    if not dist_infos:
+        return False, 0
+
+    removed = 0
+    parents = set()
+    for info in dist_infos:
+        record = info / "RECORD"
+        if not record.is_file():
+            continue
+        with record.open(newline="", encoding="utf-8") as handle:
+            for row in csv.reader(handle):
+                if not row:
+                    continue
+                target = (site / row[0]).resolve()
+                try:
+                    target.relative_to(base)
+                except ValueError:
+                    continue
+                if target.is_file() or target.is_symlink():
+                    target.unlink()
+                    removed += 1
+                parents.add(target.parent)
+
+    for directory in sorted(
+        parents, key=lambda item: len(item.parts), reverse=True
+    ):
+        while directory not in (base, root) and directory.is_dir():
+            try:
+                directory.rmdir()
+            except OSError:
+                break
+            directory = directory.parent
+    return True, removed
+
+
 def uninstall_letx(destdir: str, clean_config: bool) -> int:
     python_bin = select_python()
     if not check_python(python_bin):
         return 1
 
+    log("Removing Let-X installed with python3-pep517...")
     try:
-        purelib = query_purelib(python_bin)
+        found, removed = remove_wheel_files(destdir, python_bin)
     except (OSError, subprocess.CalledProcessError) as exc:
         error(f"Failed to query Python paths: {exc}")
         return 1
-
-    dest = pathlib.Path(destdir)
-    site = dest / purelib.lstrip("/")
-    base = dest.resolve()
-    root = site.resolve()
-
-    log("Removing Let-X installed with python3-pep517...")
-    dist_infos = sorted(site.glob("letx-*.dist-info"))
-    if not dist_infos:
+    if not found:
         log("Let-X is not installed.")
     else:
-        removed = 0
-        parents = set()
-        for info in dist_infos:
-            record = info / "RECORD"
-            if not record.is_file():
-                continue
-            with record.open(newline="", encoding="utf-8") as handle:
-                for row in csv.reader(handle):
-                    if not row:
-                        continue
-                    target = (site / row[0]).resolve()
-                    try:
-                        target.relative_to(base)
-                    except ValueError:
-                        continue
-                    if target.is_file() or target.is_symlink():
-                        target.unlink()
-                        removed += 1
-                    parents.add(target.parent)
-
-        for directory in sorted(
-            parents, key=lambda item: len(item.parts), reverse=True
-        ):
-            while directory not in (base, root) and directory.is_dir():
-                try:
-                    directory.rmdir()
-                except OSError:
-                    break
-                directory = directory.parent
-
         log(f"Removed {removed} installed file(s).")
+
+    if not uninstall_backend(destdir):
+        return 1
 
     home = get_real_home()
     remove_legacy_install(home)
@@ -323,6 +403,10 @@ def uninstall_letx(destdir: str, clean_config: bool) -> int:
             log(f"Configuration directory not found: {config_dir}")
     else:
         log(f"Configuration preserved at {config_dir}")
+
+    workspace = home / ".local" / "share" / "letx" / "backend"
+    if workspace.is_dir():
+        log(f"User backend workspace preserved at {workspace}")
 
     log("Let-X uninstalled successfully.")
     return 0

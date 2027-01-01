@@ -8,10 +8,12 @@ import letx
 from letx.src.config import (
     AUTO_DETECT,
     ConfigError,
+    append_external_repository,
     default_config_path,
     default_config_toml,
     ensure_config,
     load_config,
+    migrate_legacy_config,
     migrate_legacy_database,
     write_default_config,
 )
@@ -42,7 +44,10 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(config.main.schema_version, 1)
         self.assertEqual(config.main.name, "Let-X")
         self.assertEqual(config.main.version, letx.__version__)
-        self.assertEqual(config.external_repositories[0].name, "osowoso")
+        self.assertEqual(
+            [repo.name for repo in config.external_repositories],
+            ["osowoso"],
+        )
 
     def test_missing_config_returns_defaults_without_writing(self):
         path = self.tmp / "missing.conf"
@@ -266,7 +271,7 @@ class ConfigurationTests(unittest.TestCase):
             config_path = default_config_path()
             self.assertEqual(
                 config_path,
-                home / ".config" / "letx" / "letx.conf",
+                home / ".config" / "letx" / "conf" / "letx.conf",
             )
             self.assertTrue(config_path.is_file())
             config = load_config()
@@ -279,6 +284,45 @@ class ConfigurationTests(unittest.TestCase):
                 (config.paths.database_dir / "packages.json").is_file()
             )
             self.assertTrue((legacy / "packages.json").is_file())
+
+    def test_legacy_config_is_moved_to_new_path(self):
+        home = self.tmp / "home"
+        legacy = home / ".config" / "letx" / "letx.conf"
+        legacy.parent.mkdir(parents=True)
+        legacy.write_text(
+            '[main]\nname = "Custom"\n[xbps_src]\nenabled = false\n',
+            encoding="utf-8",
+        )
+        with patch.dict(os.environ, {"HOME": str(home)}):
+            migrated = migrate_legacy_config()
+            self.assertEqual(
+                migrated,
+                home / ".config" / "letx" / "conf" / "letx.conf",
+            )
+            self.assertFalse(legacy.exists())
+            config = load_config()
+            self.assertEqual(config.main.name, "Custom")
+
+    def test_append_external_repository_writes_valid_toml(self):
+        path = self.tmp / "conf" / "letx.conf"
+        write_default_config(path)
+        config = load_config(path)
+        added = append_external_repository(
+            "newrepo",
+            "https://github.com/owner/newrepo",
+            config_path=path,
+        )
+        self.assertEqual(added.name, "newrepo")
+        self.assertEqual(added.priority, 2)
+        reloaded = load_config(path)
+        names = [repo.name for repo in reloaded.external_repositories]
+        self.assertIn("newrepo", names)
+        with self.assertRaises(ConfigError):
+            append_external_repository(
+                "newrepo",
+                "https://github.com/owner/other",
+                config_path=path,
+            )
 
     def test_example_config_matches_default_template(self):
         example = Path(__file__).resolve().parents[1] / "letx" / "letx.conf"

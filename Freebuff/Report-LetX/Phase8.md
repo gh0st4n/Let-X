@@ -130,3 +130,9 @@ The implementation matches the master plan:
 ## 10. Next Step
 
 Phase 8 is complete. Stop and wait for maintainer approval before further work.
+
+## 11. Addendum (2027-01-01)
+
+Documentation was updated for `~/.config/letx/conf/letx.conf`, legacy subcommand removal, `-r/--repo`, `-dr/--add-repo`, `-lr/--list-repo`, `-xs <package>` shorthand, and the trimmed backend (`base-chroot`, `base-files`, `xbps-triggers` only).
+
+Verification: `python3 -m unittest discover -s tests` passed 114 tests; compile check passed; temporary-HOME smoke tests passed for repository list/add and legacy rejection.

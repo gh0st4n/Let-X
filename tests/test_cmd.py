@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from letx.src import cmd
+from letx.src import backend, cmd
 from letx.src.errors import CommandError, UsageError
 from letx.src.repositories import (
     KIND_BINARY,
@@ -133,6 +133,82 @@ class CommandTests(unittest.TestCase):
         self.assertFalse(repositories[2].enabled)
         self.assertEqual(repositories[3].kind, "external")
 
+    def test_forward_xbps_src_materializes_local_template(self):
+        backend_dir = self.tmp / "backend"
+        (backend_dir / "srcpkgs").mkdir(parents=True)
+        local_dir = self.tmp / "templates" / "core" / "obsidian"
+        local_dir.mkdir(parents=True)
+        (local_dir / "template").write_text("pkgname=obsidian\n", encoding="utf-8")
+        source = record(
+            "obsidian", path="core/obsidian", origin=ORIGIN_VUR, repository="vur"
+        )
+        manager = MagicMock()
+        manager.find_source.return_value = source
+        config = SimpleNamespace(path=self.tmp / "letx.conf", paths=self.config.paths)
+        location = backend.BackendLocation(
+            directory=backend_dir, executable=backend_dir / "xbps-src"
+        )
+        with (
+            patch("letx.src.cmd.load_config", return_value=config),
+            patch(
+                "letx.src.cmd.backend.validate_backend", return_value=location
+            ),
+            patch(
+                "letx.src.cmd.backend.materialize_template"
+            ) as materialize,
+            patch("letx.src.cmd.backend.run_xbps_src", return_value=0) as run,
+            patch("letx.src.cmd.RepositoryManager", return_value=manager),
+        ):
+            code = cmd.forward_xbps_src(("pkg", "obsidian"))
+        self.assertEqual(code, 0)
+        materialize.assert_called_once_with(
+            config,
+            package_name="obsidian",
+            source_dir=local_dir.resolve(),
+            origin="vur",
+        )
+        run.assert_called_once_with(config, ("pkg", "obsidian"))
+
+    def test_built_package_finds_pkg_artifact(self):
+        expected = Path("/tmp/obsidian.xbps")
+        with (
+            patch("letx.src.cmd.load_config", return_value=self.config),
+            patch(
+                "letx.src.cmd.backend.find_built_package",
+                return_value=expected,
+            ) as find_built,
+        ):
+            result = cmd.built_package(("pkg", "obsidian"))
+        self.assertEqual(result, expected)
+        find_built.assert_called_once_with(self.config, "obsidian")
+        self.assertIsNone(cmd.built_package(("show", "obsidian")))
+        self.assertIsNone(cmd.built_package(("pkg",)))
+
+    def test_forward_xbps_src_skips_materialization_when_template_exists(self):
+        backend_dir = self.tmp / "backend"
+        (backend_dir / "srcpkgs" / "obsidian").mkdir(parents=True)
+        (backend_dir / "srcpkgs" / "obsidian" / "template").write_text(
+            "pkgname=obsidian\n", encoding="utf-8"
+        )
+        config = SimpleNamespace(path=self.tmp / "letx.conf", paths=self.config.paths)
+        location = backend.BackendLocation(
+            directory=backend_dir, executable=backend_dir / "xbps-src"
+        )
+        with (
+            patch("letx.src.cmd.load_config", return_value=config),
+            patch(
+                "letx.src.cmd.backend.validate_backend", return_value=location
+            ),
+            patch(
+                "letx.src.cmd.backend.materialize_template"
+            ) as materialize,
+            patch("letx.src.cmd.backend.run_xbps_src", return_value=0),
+            patch("letx.src.cmd.RepositoryManager") as manager,
+        ):
+            cmd.forward_xbps_src(("pkg", "obsidian"))
+        materialize.assert_not_called()
+        manager.assert_not_called()
+
     def test_update_package_missing_source_mentions_binary_availability(self):
         manager = MagicMock()
         manager.find_source.return_value = None
@@ -168,6 +244,89 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(downloaded.directory, expected_dir)
         self.assertEqual(downloaded.package["name"], "dinit")
         manager.retrieve.assert_called_once_with(source, expected_dir)
+
+    def test_update_package_selects_requested_repository(self):
+        source = record(
+            "obsidian",
+            origin="external",
+            repository="osowoso",
+            path="srcpkgs/obsidian",
+            metadata={"template_file": "template"},
+        )
+        config = SimpleNamespace(
+            vur=SimpleNamespace(enabled=True),
+            external_repositories=(
+                SimpleNamespace(
+                    name="osowoso", enabled=True, priority=1
+                ),
+            ),
+            paths=self.config.paths,
+        )
+        manager = MagicMock()
+        manager.find_source.side_effect = [source]
+        manager.retrieve.side_effect = lambda rec, directory: directory
+        with (
+            patch("letx.src.cmd.load_config", return_value=config),
+            patch("letx.src.cmd.RepositoryManager", return_value=manager),
+        ):
+            downloaded = cmd.get_package("obsidian", repository="osowoso")
+        self.assertEqual(downloaded.directory, (self.tmp / "external" / "osowoso" / "obsidian").resolve())
+        self.assertEqual(downloaded.record, source)
+        manager.find_source.assert_called_once_with(
+            "obsidian", repository="osowoso"
+        )
+
+    def test_update_package_rejects_unknown_repository(self):
+        config = SimpleNamespace(
+            vur=SimpleNamespace(enabled=True),
+            external_repositories=(),
+            paths=self.config.paths,
+        )
+        with (
+            patch("letx.src.cmd.load_config", return_value=config),
+            patch("letx.src.cmd.RepositoryManager"),
+        ):
+            with self.assertRaises(UsageError) as context:
+                cmd.get_package("obsidian", repository="missing")
+        self.assertIn("unknown or disabled repository", str(context.exception))
+
+    def test_add_repository_appends_external_repository(self):
+        config_file = self.tmp / "letx.conf"
+        config_file.write_text(
+            "[main]\nschema_version = 1\n",
+            encoding="utf-8",
+        )
+        config = SimpleNamespace(path=config_file)
+        added = SimpleNamespace(
+            name="newrepo",
+            url="https://github.com/owner/newrepo",
+            enabled=True,
+            priority=2,
+        )
+        with (
+            patch("letx.src.cmd.load_config", return_value=config),
+            patch(
+                "letx.src.cmd.append_external_repository",
+                return_value=added,
+            ) as append,
+        ):
+            info = cmd.add_repository(
+                "https://github.com/owner/newrepo"
+            )
+        self.assertEqual(info.name, "newrepo")
+        self.assertEqual(info.kind, "external")
+        self.assertEqual(info.priority, 2)
+        append.assert_called_once_with(
+            "newrepo",
+            "https://github.com/owner/newrepo",
+            config_path=config_file,
+        )
+
+    def test_add_repository_invalid_spec_is_usage_error(self):
+        config = SimpleNamespace(path=self.tmp / "letx.conf")
+        with patch("letx.src.cmd.load_config", return_value=config):
+            with self.assertRaises(UsageError):
+                cmd.add_repository("https://example.com/not-github")
 
     def test_update_package_retrieves_external_source(self):
         source = record(

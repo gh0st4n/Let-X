@@ -344,3 +344,10 @@ Phase 4 is complete with the limitations above. Stop and wait for explicit appro
 - `bash -n setup.sh`: passed; Python syntax compile for `setup`: passed.
 - `./setup.sh --help` and `./setup --help`: exit 0.
 - Repository adapter code and CLI contract were not changed by the installer rewrite; no live network checks were repeated in this review.
+
+## 12. Addendum (2027-01-01)
+
+- `RepositoryManager.find_source()`/`find_binary()` accept an optional repository filter so `-g <pkg> -r <repo>` can choose a non-default source repository.
+- Added `-dr/--add-repo` to append a validated external GitHub repository to `[[external.repositories]]` and `-lr/--list-repo` to list repositories.
+- `-g` output now says "Getting" and shows the source repository.
+- `python3 -m unittest discover -s tests`: 114 tests passed; compile check passed.

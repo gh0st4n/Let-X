@@ -13,6 +13,11 @@ from typing import Any
 from urllib.parse import urlparse
 
 from letx import __version__
+from letx.src.backend_store import (
+    SYSTEM_BACKEND_DIRS,
+    ensure_user_backend,
+    has_backend_executable,
+)
 
 SCHEMA_VERSION = 1
 AUTO_DETECT = "AUTO-DETECT"
@@ -64,18 +69,6 @@ name = "osowoso"
 url = "https://github.com/oSoWoSo/oco"
 enabled = true
 priority = 1
-
-[[external.repositories]]
-name = "event-horizon-vl"
-url = "https://github.com/Event-Horizon-VL/blackhole-vl"
-enabled = true
-priority = 2
-
-[[external.repositories]]
-name = "lazylinuxos"
-url = "https://github.com/lazylinuxos/lazy-repo"
-enabled = true
-priority = 3
 
 [resolver]
 enabled = true
@@ -162,6 +155,11 @@ class Config:
 
 def default_config_path() -> Path:
     """Return the default user configuration path."""
+    return Path.home() / ".config" / "letx" / "conf" / "letx.conf"
+
+
+def legacy_config_path() -> Path:
+    """Return the old default configuration path kept for migration."""
     return Path.home() / ".config" / "letx" / "letx.conf"
 
 
@@ -215,18 +213,6 @@ def _default_data() -> dict[str, Any]:
                     "url": "https://github.com/oSoWoSo/oco",
                     "enabled": True,
                     "priority": 1,
-                },
-                {
-                    "name": "event-horizon-vl",
-                    "url": "https://github.com/Event-Horizon-VL/blackhole-vl",
-                    "enabled": True,
-                    "priority": 2,
-                },
-                {
-                    "name": "lazylinuxos",
-                    "url": "https://github.com/lazylinuxos/lazy-repo",
-                    "enabled": True,
-                    "priority": 3,
                 },
             ],
         },
@@ -304,9 +290,34 @@ def write_default_config(
     return config_path
 
 
+def migrate_legacy_config(path: str | Path | None = None) -> Path | None:
+    """Move the old ~/.config/letx/letx.conf to the new conf directory.
+
+    Existing files at the new path are never changed.
+    """
+    config_path = _resolve_config_path(path)
+    default_path = default_config_path().resolve(strict=False)
+    if config_path != default_path or config_path.exists():
+        return None
+    legacy = legacy_config_path().resolve(strict=False)
+    if legacy == config_path or not legacy.is_file():
+        return None
+    try:
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(legacy), str(config_path))
+    except OSError as exc:
+        raise ConfigError(
+            str(config_path),
+            f"failed to move legacy configuration {legacy}: {exc.strerror or exc}",
+            f"move the file manually to {config_path}",
+        ) from exc
+    return config_path
+
+
 def ensure_config(path: str | Path | None = None) -> Config:
     """Create a default config if missing, then load it without overwriting."""
     config_path = _resolve_config_path(path)
+    migrate_legacy_config(config_path)
     if not config_path.exists():
         try:
             write_default_config(config_path, overwrite=False)
@@ -323,6 +334,7 @@ def load_config(path: str | Path | None = None) -> Config:
     ConfigError and are never overwritten.
     """
     config_path = _resolve_config_path(path)
+    migrate_legacy_config(config_path)
     if not config_path.exists():
         data = _default_data()
     else:
@@ -501,19 +513,37 @@ def _resolve_path_value(value: str, base_dir: Path, field: str) -> Path:
     return resolved
 
 
-def _detect_backend() -> Path | None:
-    candidates = [
+def _local_backend_candidates() -> list[Path]:
+    return [
         Path(__file__).resolve().parents[1] / "backend",
         Path.cwd() / "letx" / "backend",
     ]
+
+
+def _detect_backend() -> Path | None:
     seen: set[Path] = set()
-    for candidate in candidates:
+    for candidate in _local_backend_candidates():
         resolved = candidate.resolve(strict=False)
         if resolved in seen:
             continue
         seen.add(resolved)
-        if (resolved / "xbps-src").is_file():
+        if has_backend_executable(resolved):
             return resolved
+
+    for candidate in SYSTEM_BACKEND_DIRS:
+        resolved = candidate.resolve(strict=False)
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if has_backend_executable(resolved):
+            try:
+                return ensure_user_backend(resolved)
+            except OSError as exc:
+                raise ConfigError(
+                    "xbps_src.path",
+                    f"failed to prepare user backend workspace from {resolved}: {exc}",
+                    "check permissions on ~/.local/share/letx/backend",
+                ) from exc
     return None
 
 
@@ -835,6 +865,131 @@ def _build_config(data: dict[str, Any], config_path: Path) -> Config:
     )
 
 
+def parse_external_repository_spec(spec: str) -> tuple[str, str]:
+    """Parse 'URL' or 'NAME=URL' into a repository name and GitHub URL."""
+    if not isinstance(spec, str) or not spec.strip():
+        raise ConfigError(
+            "external.repositories",
+            "repository must not be empty",
+            "use a GitHub URL or NAME=URL",
+        )
+    raw = spec.strip()
+    if "=" in raw:
+        name, _, url = raw.partition("=")
+        name = name.strip()
+        url = url.strip()
+    else:
+        name = ""
+        url = raw
+    parsed = urlparse(url)
+    if (
+        parsed.scheme not in ("http", "https")
+        or parsed.hostname not in {"github.com", "www.github.com"}
+    ):
+        raise ConfigError(
+            "external.repositories",
+            f"unsupported repository URL '{url}'",
+            "use https://github.com/<owner>/<repository> or NAME=URL",
+        )
+    parts = [part for part in parsed.path.split("/") if part]
+    if len(parts) != 2:
+        raise ConfigError(
+            "external.repositories",
+            f"unsupported repository URL '{url}'",
+            "use https://github.com/<owner>/<repository>",
+        )
+    owner, repository = parts
+    if repository.endswith(".git"):
+        repository = repository[: -len(".git")]
+    if not _SAFE_NAME_RE.fullmatch(owner) or not _SAFE_NAME_RE.fullmatch(repository):
+        raise ConfigError(
+            "external.repositories",
+            f"unsupported repository URL '{url}'",
+            "use a valid GitHub owner and repository name",
+        )
+    if not name:
+        name = repository.lower()
+    if not _SAFE_NAME_RE.fullmatch(name):
+        raise ConfigError(
+            "external.repositories",
+            f"invalid repository name '{name}'",
+            "use only letters, digits, '.', '_' or '-'",
+        )
+    return name, f"https://github.com/{owner}/{repository}"
+
+
+def append_external_repository(
+    name: str,
+    url: str,
+    *,
+    config_path: str | Path | None = None,
+    priority: int | None = None,
+) -> ExternalRepositoryConfig:
+    """Append one external repository to the TOML configuration."""
+    path = _resolve_config_path(config_path)
+    validated_name, validated_url = parse_external_repository_spec(
+        f"{name}={url}"
+    )
+    if validated_name in {"vur", "void_repo"}:
+        raise ConfigError(
+            "external.repositories",
+            f"repository name '{validated_name}' is reserved",
+            "choose another repository name",
+        )
+    if not path.exists():
+        write_default_config(path, overwrite=False)
+    config = load_config(path)
+    for existing in config.external_repositories:
+        if existing.name == validated_name:
+            raise ConfigError(
+                "external.repositories",
+                f"duplicate repository name '{validated_name}'",
+                "use a different name or remove the existing repository first",
+            )
+        if existing.url.rstrip("/") == validated_url.rstrip("/"):
+            raise ConfigError(
+                "external.repositories",
+                f"repository URL already configured for '{existing.name}'",
+                "use a different repository URL",
+            )
+    if priority is None:
+        priority = max(
+            (existing.priority for existing in config.external_repositories),
+            default=0,
+        ) + 1
+    if type(priority) is not int or priority < 1:
+        raise ConfigError(
+            "external.repositories",
+            "priority must be a positive integer",
+            "use a positive integer for priority",
+        )
+    original_text = path.read_text(encoding="utf-8")
+    prefix = original_text
+    if prefix and not prefix.endswith("\n"):
+        prefix += "\n"
+    if prefix and not prefix.endswith("\n\n"):
+        prefix += "\n"
+    block = (
+        "[[external.repositories]]\n"
+        f'name = "{validated_name}"\n'
+        f'url = "{validated_url}"\n'
+        "enabled = true\n"
+        f"priority = {priority}\n"
+    )
+    try:
+        _atomic_write(path, prefix + block)
+        load_config(path)
+    except Exception:
+        _atomic_write(path, original_text)
+        raise
+    return ExternalRepositoryConfig(
+        name=validated_name,
+        url=validated_url,
+        enabled=True,
+        priority=priority,
+    )
+
+
 def migrate_legacy_database(config: Config) -> list[Path]:
     """Copy old ~/.config/letx/db files to the new database directory.
 
@@ -896,6 +1051,10 @@ __all__ = [
     "default_config_toml",
     "ensure_config",
     "load_config",
+    "append_external_repository",
+    "legacy_config_path",
+    "migrate_legacy_config",
     "migrate_legacy_database",
+    "parse_external_repository_spec",
     "write_default_config",
 ]

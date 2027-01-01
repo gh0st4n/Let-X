@@ -82,3 +82,17 @@ Desktop.ini
 # tambahkan di sini. Namun karena Let-X menyimpannya di ~/.config/letx, ini opsional.
 # db/
 # config/
+
+# Backend runtime/build artifacts (tidak ikut distribusi)
+letx/backend/masterdir*
+letx/backend/hostdir/
+letx/backend/.xbps-checkvers-*
+letx/backend/etc/conf
+
+# Hanya template inti backend yang ikut repo/distribusi.
+# Template paket hasil materialisasi Let-X tetap diabaikan.
+letx/backend/srcpkgs/*
+!letx/backend/srcpkgs/base-chroot/
+!letx/backend/srcpkgs/base-files/
+!letx/backend/srcpkgs/xbps-triggers/
+letx/backend/srcpkgs/.*

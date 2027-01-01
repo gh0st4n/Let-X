@@ -16,7 +16,7 @@ Let-X memisahkan parsing argumen, orkestrasi perintah, logika bisnis, output, da
        │
        ▼
  ┌─────────────┐
- │   cli.py    │  ◀── Opsi argparse, terjemahan subcommand lama, cek konflik, dispatch, exit code.
+ │   cli.py    │  ◀── Opsi argparse, cek konflik, dispatch, exit code.
  └─────────────┘
        │
        ├──▶ ┌──────────────┐
@@ -51,30 +51,35 @@ Let-X memisahkan parsing argumen, orkestrasi perintah, logika bisnis, output, da
 | File | Peran | Fungsi Utama |
 | :--- | :--- | :--- |
 | `main.py` | **Entry Point CLI**. Wrapper tipis untuk `run_cli()`. | `main()` |
-| `cli.py` | **Parser & Dispatcher CLI**. Mem-parsing opsi, menerjemahkan subcommand lama, menolak aksi konflik, melakukan dispatch, dan memetakan error ke exit code. | `build_parser()`, `run_cli()`, `translate_legacy_args()`, `CommandRequest` |
-| `cmd.py` | **Logika Perintah**. Hanya logika bisnis; mengembalikan data dan melempar error bertipe tanpa mencetak output. | `sync_database()`, `search_packages()`, `get_package()`, `get_package_info()`, `list_packages()`, `list_repositories()`, `forward_xbps_src()` |
+| `cli.py` | **Parser & Dispatcher CLI**. Mem-parsing opsi, menolak aksi konflik, melakukan dispatch, dan memetakan error ke exit code. | `build_parser()`, `run_cli()`, `CommandRequest` |
+| `cmd.py` | **Logika Perintah**. Hanya logika bisnis; mengembalikan data dan melempar error bertipe tanpa mencetak output. | `sync_database()`, `search_packages()`, `get_package()`, `get_package_info()`, `list_packages()`, `add_repository()`, `list_repositories()`, `forward_xbps_src()` |
 | `output.py` | **Output**. Memformat dan mencetak tabel, info paket, pesan status, dan kegagalan backend. | `print_search_results()`, `print_package_info()`, `print_repositories()` |
 | `backend.py` | **Batas XBPS-SRC**. Memvalidasi path/executable backend dan menjalankan `subprocess.run` dengan argument list serta `shell=False`. | `validate_backend()`, `validate_xbps_args()`, `run_xbps_src()` |
 | `repositories.py` | **Lapisan Repositori**. Mendefinisikan interface adapter, adapter resmi/VUR/eksternal, metadata ternormalisasi, cache atomik, deduplikasi, dan pencarian berprioritas. | `RepositoryAdapter`, `VoidOfficialAdapter`, `VurAdapter`, `ExternalGithubAdapter`, `RepositoryManager` |
 | `errors.py` | **Error & Exit Code**. Mendefinisikan `LetxError`, `CommandError`, `UsageError`, `BackendError`, `NetworkError`, `HttpStatusError`, dan konstanta exit code. | `EXIT_OK`, `EXIT_ERROR`, `EXIT_USAGE`, `EXIT_BACKEND` |
 | `utility.py` | **Utilitas Inti**. HTTP aman dengan timeout/retry, tulis atomik, validasi path, pemuatan JSON, dan parsing template tanpa eksekusi. | `fetch_bytes()`, `fetch_url()`, `atomic_write_many()`, `download_github_dir()`, `parse_template()` |
-| `config.py` | **Konfigurasi**. Memuat dan memvalidasi TOML, membuat default, menyelesaikan path, dan memigrasi file database lama. | `load_config()`, `ensure_config()`, `write_default_config()`, `ConfigError` |
+| `config.py` | **Konfigurasi**. Memuat dan memvalidasi TOML, membuat default, menyelesaikan path, menambah repositori eksternal, dan memigrasi config/database lama. | `load_config()`, `ensure_config()`, `write_default_config()`, `append_external_repository()`, `migrate_legacy_config()`, `migrate_legacy_database()`, `ConfigError` |
 
 ## API Konfigurasi
 
-Let-X membaca `~/.config/letx/letx.conf` sebagai TOML. Diperlukan Python 3.11 atau lebih baru karena loader memakai `tomllib` dari standard library.
+Let-X membaca `~/.config/letx/conf/letx.conf` sebagai TOML. Diperlukan Python 3.11 atau lebih baru karena loader memakai `tomllib` dari standard library.
+
+Isi file default dihasilkan oleh `DEFAULT_CONFIG_TEMPLATE` di `letx/src/config.py`. `letx/letx.conf` adalah salinan contoh yang dijaga sama dengan template tersebut oleh test.
 
 - `load_config(path=None) -> Config`: membaca dan memvalidasi file. File yang hilang memakai default internal. File tidak valid memicu `ConfigError`.
 - `ensure_config(path=None) -> Config`: membuat file default jika belum ada, lalu memuatnya. File yang sudah ada tidak ditimpa.
 - `write_default_config(path=None, overwrite=False) -> Path`: menulis template TOML default. Penimpaan file yang ada membutuhkan `overwrite` eksplisit.
+- `migrate_legacy_config(path=None) -> Path | None`: memindahkan `~/.config/letx/letx.conf` lama ke `~/.config/letx/conf/letx.conf` bila file baru belum ada.
 - `migrate_legacy_database(config) -> list[Path]`: menyalin file dari direktori lama `~/.config/letx/db/` ke direktori database yang dikonfigurasi tanpa menghapus file lama dan tanpa menimpa file yang lebih baru.
+- `parse_external_repository_spec(spec) -> tuple[str, str]`: mem-parsing `URL` atau `NAME=URL` menjadi nama repositori dan URL GitHub yang tervalidasi.
+- `append_external_repository(name, url, *, config_path=None, priority=None) -> ExternalRepositoryConfig`: menambahkan entri `[[external.repositories]]` tervalidasi secara atomik.
 - `ConfigError`: memuat nama field, masalah, dan saran perbaikan.
 
 Loader menyelesaikan path relatif terhadap direktori file konfigurasi dan memperluas `~`. `xbps_src.path = "AUTO-DETECT"` diselesaikan menjadi path backend aktual yang memiliki `xbps-src`. Modul lain wajib memakai `load_config()` dan tidak membaca TOML sendiri-sendiri.
 
 ## Kontrak CLI dan Exit Code
 
-Opsi target adalah `-g/--get`, `-s/--search`, `-Sy/--Sync`, `-i/--info`, `-l/--list`, `-xs/--xbps-src`, `-v/--version`, dan `-h/--help`. Hanya satu aksi yang boleh digunakan sekaligus. Subcommand lama `get`, `search`, `update`, dan `info` diterjemahkan sebelum parsing; `letx update` menjadi `-Sy` dan `letx update <pkg>` menjadi `--get <pkg>`.
+Opsi target adalah `-g/--get`, `-r/--repo`, `-s/--search`, `-Sy/--Sync`, `-i/--info`, `-l/--list`, `-lr/--list-repo`, `-dr/--add-repo`, `-xs/--xbps-src`, `-v/--version`, dan `-h/--help`. Hanya satu aksi yang boleh digunakan sekaligus. `-r/--repo` hanya berlaku dengan `-g/--get`. Subcommand lama `get`, `search`, `update`, dan `info` sudah dihapus dan ditolak sebagai penggunaan tidak valid.
 
 | Kode | Arti |
 | :--- | :--- |
@@ -84,7 +89,13 @@ Opsi target adalah `-g/--get`, `-s/--search`, `-Sy/--Sync`, `-i/--info`, `-l/--l
 | `3` | Backend dinonaktifkan, hilang, tidak executable, atau gagal dijalankan. |
 | nonzero lain | Exit code yang dikembalikan oleh `xbps-src`. |
 
-`-xs/--xbps-src` memakai `subprocess.run` dengan argument list, `shell=False`, `check=False`, dan `cwd` diatur ke direktori backend yang sudah divalidasi. Argumen pertama yang diteruskan harus operasi yang didukung. Argumen kosong dan byte NUL ditolak. Spasi dan karakter khusus diteruskan apa adanya sebagai elemen list terpisah.
+`-xs/--xbps-src` memakai `subprocess.run` dengan argument list, `shell=False`, `check=False`, dan `cwd` diatur ke direktori backend yang sudah divalidasi. Argumen pertama yang diteruskan boleh operasi yang didukung atau nama paket; nama paket diperluas menjadi `pkg <package>`. Argumen kosong dan byte NUL ditolak. Spasi dan karakter khusus diteruskan apa adanya sebagai elemen list terpisah.
+
+### Kebutuhan Backend
+
+Backend sumber di `./letx/backend/` tidak bergantung pada `.github`, `common/travis`, atau `common/container`. Validasi runtime membutuhkan `xbps-src`, file inti `common/` dan `etc/`, serta `srcpkgs/base-chroot`, `srcpkgs/base-files`, dan `srcpkgs/xbps-triggers`. Template paket lain berasal dari repositori terkonfigurasi dan dimaterialisasikan ke `srcpkgs/<package>/` oleh Let-X.
+
+Installer hanya menyalin payload statis backend ke `/usr/share/letx/backend` (termasuk `srcpkgs/xbps-triggers`, `srcpkgs/base-files`, dan `srcpkgs/base-chroot`); state runtime (`masterdir*`, `hostdir`, `.xbps-checkvers-*`) dan template hasil materialisasi tambahan tidak masuk payload sistem dan diabaikan oleh Git. `backend_store.py` memvalidasi sumber, memasang/menghapus payload sistem bertanda, dan membuat salinan statis per-user di `~/.local/share/letx/backend` untuk sistem terpasang. `AUTO-DETECT` memeriksa source checkout lebih dulu (`letx/backend`, lalu `./letx/backend`), kemudian `/usr/share/letx/backend`, `/usr/local/share/letx/backend`, dan `/usr/libexec/letx/backend`. `runtime_paths()` memetakan `hostdir` dan `masterdir-<arch>` ke direktori konfigurasi (`~/.config/letx/conf/`); `run_xbps_src()` meneruskannya ke xbps-src dengan `-m` dan `-H`. Setelah operasi `pkg` berhasil, `find_built_package()` menemukan binary `.xbps` terbaru yang cocok di bawah `hostdir/binpkgs/` dan CLI mencetak path-nya. Unit test untuk packaging, payload backend, runtime path, pencarian binary, `.gitignore`, dan installer pipa ada di `tests/test_distribution.py`, `tests/test_backend.py`, dan `tests/test_cli.py`.
 
 ## Lapisan Repositori
 

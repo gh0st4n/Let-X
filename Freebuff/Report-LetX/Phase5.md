@@ -189,3 +189,12 @@ Phase 5 is complete. Stop and wait for explicit approval before Phase 6.
 - Backend root remains `./letx/backend/`; `xbps-src` is executable and core files (`common/shlibs`, `etc/defaults.conf`, `etc/defaults.virtual`, `srcpkgs/base-files/template`) are present.
 - `bash -n setup.sh`: passed; Python syntax compile for `setup`: passed; both `--help` commands exit 0.
 - The installer rewrite uses the existing backend build style file `letx/backend/common/build-style/python3-pep517.sh` as its reference but does not modify backend files. No package build or real `xbps-src` operation was run.
+
+## 11. Addendum (2027-01-01)
+
+- Backend non-runtime components were removed: `.github` was already absent; `common/travis`, `common/container`, non-runtime `common/scripts/*`, `Manual.md`, and `README.md` were removed. Only `common/scripts/parse-py-metadata.py` remains.
+- `srcpkgs/` now keeps only `base-chroot`, `base-files`, and `xbps-triggers`.
+- `REQUIRED_BACKEND_COMPONENTS` now also checks `common/repo-keys` and `srcpkgs/base-chroot`.
+- Backend audit reports valid; `./letx/backend/xbps-src show base-chroot` exited 0.
+- `-xs <package>` maps to `pkg <package>` in `validate_xbps_args()`; before build, a locally downloaded template is materialized into `srcpkgs/`. No build was run.
+- `python3 -m unittest discover -s tests`: 114 tests passed.

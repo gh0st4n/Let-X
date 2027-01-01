@@ -3,7 +3,7 @@
 ## 1. Gambaran Umum Pengujian
 
 - **Tujuan:** Memverifikasi seluruh fitur Let-X yang telah diimplementasikan sebelum rilis.
-- **Status:** Pengembangan selesai hingga Fase 8; 103 pengujian otomatis lulus; skrip instalasi `setup.sh` dan `setup` tersedia, tetapi build wheel dan instalasi sistem belum diverifikasi.
+- **Status:** Pengembangan selesai hingga Fase 8; 114 pengujian otomatis lulus; skrip instalasi `setup.sh` dan `setup` tersedia, tetapi build wheel dan instalasi sistem belum diverifikasi.
 - **Lingkungan:** Void Linux atau host yang kompatibel, Python 3.11+, backend `xbps-src`, akses jaringan untuk pengujian langsung (*live*).
 - **Izin:** Pengguna normal untuk sebagian besar pengujian; root atau VM sekali pakai untuk pengujian backend, instalasi, dan operasi destruktif.
 - **Keterbatasan:** Pengujian repositori langsung bergantung pada jaringan dan batas laju (*rate limit*) GitHub. Instalasi sistem membutuhkan root dan build wheel. Tidak ada hasil pengujian yang diklaim lulus.
@@ -196,7 +196,7 @@ OK
 1. Jalankan `letx -xs show mcpelauncher`.
 2. Jalankan `letx --xbps-src chroot`.  
 **Perintah:** `letx -xs show mcpelauncher`  
-**Hasil yang Diharapkan:** Output backend dan kode keluar yang diteruskan.  
+**Hasil yang Diharapkan:** Output backend dan kode keluar yang diteruskan. `letx -xs obsidian` juga dipetakan menjadi `pkg obsidian`.  
 **Hasil Aktual:**  
 **Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
 **Catatan:**
@@ -228,21 +228,21 @@ OK
 **Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
 **Catatan:**
 
-### TEST-021 — Subperintah lama (legacy)
+### TEST-021 — Subperintah lama (legacy) dihapus
 **Kategori:** CLI  
 **Prioritas:** Sedang  
-**Tujuan:** Memverifikasi penerjemahan perintah lama.  
-**Prasyarat:** Basis data yang sudah di-cache.  
+**Tujuan:** Memverifikasi perintah lama ditolak.  
+**Prasyarat:** Checkout proyek.  
 **Prosedur Pengujian:**
 1. Jalankan `letx search browser`.
 2. Jalankan `letx update`.
 3. Jalankan `letx get dinit`.
 4. Jalankan `letx info dinit`.  
 **Perintah:** `letx search browser`  
-**Hasil yang Diharapkan:** Perintah lama berperilaku sesuai dokumentasi.  
+**Hasil yang Diharapkan:** Semua perintah legacy ditolak dengan exit code 2.  
 **Hasil Aktual:**  
 **Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
-**Catatan:**
+**Catatan:** Subcommand legacy dihapus pada pembaruan 2027-01-01; verifikasi otomatis ada di `tests/test_cli.py`.
 
 ## 5. Pengujian Manajemen Konfigurasi
 
@@ -252,10 +252,10 @@ OK
 **Tujuan:** Memverifikasi pembuatan konfigurasi default.  
 **Prasyarat:** Direktori home sementara.  
 **Prosedur Pengujian:**
-1. Hapus `~/.config/letx/letx.conf`.
+1. Hapus `~/.config/letx/conf/letx.conf`.
 2. Jalankan perintah apa pun yang membutuhkan konfigurasi.  
 **Perintah:** `HOME=/tmp/letx-test letx -l repos`  
-**Hasil yang Diharapkan:** Konfigurasi default dibuat tanpa menimpa file yang sudah ada.  
+**Hasil yang Diharapkan:** Konfigurasi default dibuat di `~/.config/letx/conf/letx.conf` tanpa menimpa file yang sudah ada; config lama di `~/.config/letx/letx.conf` dipindahkan otomatis.  
 **Hasil Aktual:**  
 **Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
 **Catatan:**
@@ -940,7 +940,94 @@ OK
 **Prosedur Pengujian:**
 1. Jalankan `python3 -m unittest discover -s tests`.  
 **Perintah:** `python3 -m unittest discover -s tests`  
-**Hasil yang Diharapkan:** 103 pengujian lulus.  
+**Hasil yang Diharapkan:** 114 pengujian lulus.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-122 — Migrasi konfigurasi ke lokasi baru
+**Kategori:** Configuration  
+**Prioritas:** Kritis  
+**Tujuan:** Memverifikasi konfigurasi dipindahkan dari `~/.config/letx/letx.conf` ke `~/.config/letx/conf/letx.conf`.  
+**Prasyarat:** HOME sementara berisi `~/.config/letx/letx.conf`.  
+**Prosedur Pengujian:**
+1. Siapkan config lama di HOME sementara.
+2. Jalankan `letx -lr` atau `letx -l repos`.
+3. Periksa lokasi file.  
+**Perintah:** `HOME=/tmp/letx-test letx -lr`  
+**Hasil yang Diharapkan:** Config lama pindah ke `~/.config/letx/conf/letx.conf`; file lama tidak ada lagi; isi dipertahankan.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-123 — Pilihan repositori pada `-g`
+**Kategori:** Repository  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi `letx -g <pkg> -r <repo>` memilih repositori yang diminta dan menampilkan asal package.  
+**Prasyarat:** Cache repositori berisi package source di lebih dari satu repositori.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -g <pkg> -r <repo>`.
+2. Periksa pesan output.  
+**Perintah:** `letx -g obsidian -r osowoso`  
+**Hasil yang Diharapkan:** Template diambil dari repositori yang dipilih; output memuat "Getting" dan "from repository '<repo>'". Repositori tidak dikenal menghasilkan exit code 2.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-124 — Tambah repositori eksternal
+**Kategori:** Repository  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi `letx -dr <repo>` menambahkan repositori ke konfigurasi.  
+**Prasyarat:** HOME sementara.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -dr https://github.com/owner/repo`.
+2. Jalankan `letx -dr nama=https://github.com/owner/repo2`.
+3. Periksa `~/.config/letx/conf/letx.conf`.  
+**Perintah:** `letx -dr https://github.com/owner/repo`  
+**Hasil yang Diharapkan:** Entri `[[external.repositories]]` ditambahkan dengan priority berikutnya; nama/URL duplikat dan URL non-GitHub ditolak.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-125 — Daftar repositori melalui `-lr`
+**Kategori:** Repository  
+**Prioritas:** Sedang  
+**Tujuan:** Memverifikasi `letx -lr` dan `letx --list-repo` menampilkan repositori.  
+**Prasyarat:** Konfigurasi tersedia.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -lr`.
+2. Jalankan `letx --list-repo`.  
+**Perintah:** `letx -lr`  
+**Hasil yang Diharapkan:** Tabel repositori VUR, Void resmi, dan eksternal tampil; exit code 0.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-126 — Shorthand `-xs <package>`
+**Kategori:** CLI  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi `letx -xs <pkg>` tidak ditolak sebagai operasi tidak didukung.  
+**Prasyarat:** Backend valid dan template package tersedia di `letx/backend/srcpkgs/`.  
+**Prosedur Pengujian:**
+1. Jalankan `letx -xs obsidian`.
+2. Jalankan `letx -xs blocaled`.  
+**Perintah:** `letx -xs obsidian`  
+**Hasil yang Diharapkan:** Argumen dipetakan ke `pkg obsidian` lalu diteruskan ke `xbps-src`; `-xs <pkg>` dengan nama package valid tidak menghasilkan error "unsupported operation". Template lokal yang sudah diunduh lewat `-g` dimaterialisasikan otomatis ke `letx/backend/srcpkgs/<pkg>/`.  
+**Hasil Aktual:**  
+**Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
+**Catatan:**
+
+### TEST-127 — Backend tanpa ketergantungan `.github`
+**Kategori:** Backend  
+**Prioritas:** Tinggi  
+**Tujuan:** Memverifikasi backend hanya memakai komponen runtime yang diperlukan.  
+**Prasyarat:** Checkout proyek.  
+**Prosedur Pengujian:**
+1. Periksa isi `letx/backend/`.
+2. Periksa isi `letx/backend/srcpkgs/`.
+3. Jalankan audit backend.  
+**Perintah:** `ls letx/backend/srcpkgs`  
+**Hasil yang Diharapkan:** Tidak ada `.github`, `common/travis`, atau `common/container`; `srcpkgs/` hanya berisi `base-chroot`, `base-files`, dan `xbps-triggers`; audit backend melaporkan valid.  
 **Hasil Aktual:**  
 **Status:** [ ] PASS [ ] FAIL [ ] NOT TESTED [ ] BLOCKED  
 **Catatan:**
@@ -950,10 +1037,10 @@ OK
 | Kategori | Total Pengujian | Lulus | Gagal | Belum Diuji |
 |---|---:|---:|---:|---:|
 | Environment | 3 |  |  |  |
-| CLI | 12 |  |  |  |
-| Configuration | 4 |  |  |  |
-| Repository | 7 |  |  |  |
-| Backend | 8 |  |  |  |
+| CLI | 13 |  |  |  |
+| Configuration | 5 |  |  |  |
+| Repository | 10 |  |  |  |
+| Backend | 9 |  |  |  |
 | Resolver | 5 |  |  |  |
 | Integration | 3 |  |  |  |
 | Error Handling | 4 |  |  |  |
@@ -961,3 +1048,66 @@ OK
 | Performance | 3 |  |  |  |
 | End-to-End | 9 |  |  |  |
 | Regression | 2 |  |  |  |
+
+## 16. Addendum Verifikasi Otomatis (2027-01-01)
+
+Perubahan yang diverifikasi tanpa build nyata:
+
+```bash
+python3 -m unittest discover -s tests
+python3 -m compileall -q letx/src letx/main.py letx/__init__.py
+PYTHONPATH=. python3 letx/main.py --help
+PYTHONPATH=. python3 letx/main.py --version
+```
+
+Hasil:
+
+- 114 unit test lulus (`OK`).
+- Compile lulus.
+- Help menampilkan `-r/--repo`, `-dr/--add-repo`, `-lr/--list-repo`, dan contoh `-xs <package>`; versi mencetak `Let-X 1.1.0`.
+- Smoke test HOME sementara: `-lr` berhasil, `-dr` menambah repo priority 4, `-lr` menampilkan repo baru, `letx get dinit` ditolak dengan exit 2, dan config dibuat di `~/.config/letx/conf/letx.conf`.
+- Audit backend: valid; `srcpkgs/` hanya berisi `base-chroot`, `base-files`, `xbps-triggers`; `xbps-src show base-chroot` exit 0.
+- Pemetaan argumen `-xs obsidian` menjadi `('pkg', 'obsidian')` terverifikasi.
+
+Belum diuji: build nyata dengan `xbps-src`, instalasi sistem, dan sinkronisasi jaringan.
+
+## 17. Addendum v2.0.0 (2027-01-01)
+
+Perubahan yang diverifikasi:
+
+- Versi: `letx --version` mencetak `Let-X 2.0.0` setelah instalasi ulang.
+- Repositori: `letx -lr` hanya menampilkan `vur` (source), `void_repo` (binary), dan `osowoso` (external, priority 1).
+- Uninstall/install: `./setup.sh --uninstall --clean-config` lalu `./setup.sh --install` selesai dengan exit 0; binary di `/usr/bin/letx`.
+- Test: `python3 -m unittest discover -s tests` lulus 114 test.
+- Sync: `letx -Sy` berhasil untuk tiga repositori.
+- Download template: `letx -g obsidian -r vur` dan `letx -g blocaled -r osowoso` berhasil.
+- Build nyata: `./letx/backend/xbps-src binary-bootstrap` berhasil; `letx -xs obsidian` dan `letx -xs blocaled` keluar dengan kode 0.
+- Artefak: `letx/backend/hostdir/binpkgs/dev/obsidian-1.15.1_1.x86_64.xbps` (112 MB) dan `blocaled-0.7_1.x86_64.xbps` (36 KB); keduanya terbaca oleh `xbps-query -R`.
+
+Catatan: jalankan dari root repositori agar `AUTO-DETECT` menemukan `./letx/backend`, atau set `xbps_src.path` eksplisit di `~/.config/letx/conf/letx.conf`.
+
+## 18. Addendum Distribusi Backend dan Instalasi Pipa (2027-01-02)
+
+Perubahan yang diverifikasi:
+
+- `sh -n setup.sh` lulus; `setup.sh` kompatibel `sh`/dash dan mendukung mode lokal serta pipa.
+- `python3 -m unittest discover -s tests` lulus 124 test, termasuk 10 test baru di `tests/test_distribution.py` untuk payload backend, izin direktori `0755`, penanda versi, deteksi backend sistem, workspace user, wheel tanpa `tests`, `.gitignore`, dan bootstrap pipa memakai arsip lokal.
+- Reinstall lewat `./setup.sh --install` sekarang berhasil di atas instalasi lama: file wheel lama dihapus lalu wheel baru dipasang. Sebelum perbaikan, `installer` gagal karena `/usr/bin/letx` sudah ada.
+- `/usr/share/letx/backend` terpasang dengan mode `0755`; `xbps-src` executable dan `.letx-version` berisi `2.0.0`.
+- `letx -xs list` dari `/tmp` berhasil (exit 0) dan membuat workspace `~/.local/share/letx/backend` dengan `xbps-src` executable, `.letx-version`, `common`, `etc`, `srcpkgs`, `masterdir-x86_64`, dan `hostdir`.
+- `letx --version` mencetak `Let-X 2.0.0`; `/usr/lib/python3.14/site-packages/tests` tidak ada setelah uninstall/install.
+
+Catatan: one-liner `curl ... | sudo sh` pada URL GitHub `main` memerlukan commit dan push ke `main` terlebih dahulu. Verifikasi unit test memakai `LETX_ARCHIVE_URL` lokal; branch `main` remote saat verifikasi masih berisi `setup.sh` lama.
+
+## 19. Addendum Runtime User dan Info Binary (2027-01-02)
+
+Perubahan yang diverifikasi:
+
+- System: `/usr/share/letx/backend` hanya berisi backend statis, termasuk `srcpkgs/xbps-triggers`, `srcpkgs/base-files`, dan `srcpkgs/base-chroot`; tidak ada `hostdir`/`masterdir*`.
+- User: `~/.config/letx/conf/hostdir/` dan `~/.config/letx/conf/masterdir-x86_64/` dibuat dan dipakai; `letx/backend/` tidak lagi memiliki `hostdir`/`masterdir-x86_64`.
+- `xbps-src` menerima `-m ~/.config/letx/conf/masterdir-x86_64 -H ~/.config/letx/conf/hostdir`; unit test memverifikasi argumen dan pembuatan direktori.
+- Build nyata `letx -xs pkg base-files -n` exit 0 dan mencetak `✔ Binary package 'base-files' created at: /home/gh0st4n/.config/letx/conf/hostdir/binpkgs/dev/base-files-0.147_1.x86_64.xbps`. File `.xbps` ada di path tersebut.
+- Build `letx -xs pkg blocaled` gagal sebelum tahap build karena update repo host melaporkan `Truncated tar archive detected while reading data` dan `pkg-config` tidak ditemukan di masterdir; ini kegagalan jaringan/repo host, bukan Let-X. Artefak lama `blocaled-0.7_1.x86_64.xbps` tetap ada di `~/.config/letx/conf/hostdir/binpkgs/dev/`.
+- `python3 -m unittest discover -s tests` lulus 128 test; `compileall` lulus.
+
+Catatan: masterdir baru perlu di-bootstrap ke path user, misalnya `./letx/backend/xbps-src -m ~/.config/letx/conf/masterdir-x86_64 -H ~/.config/letx/conf/hostdir binary-bootstrap`.

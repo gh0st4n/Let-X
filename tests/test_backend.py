@@ -1,11 +1,14 @@
 import dataclasses
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from letx.src.backend import (
+    find_built_package,
     run_xbps_src,
+    runtime_paths,
     validate_backend,
     validate_xbps_args,
 )
@@ -71,7 +74,7 @@ class BackendTests(unittest.TestCase):
             ("show", ""),
             ("show", "bad\x00arg"),
             ("--help",),
-            ("unsupported-target", "foo"),
+            ("bad/name",),
             ("show",),
             ("pkg",),
         ]
@@ -84,6 +87,15 @@ class BackendTests(unittest.TestCase):
         for target in ("chroot", "list", "consistency-check"):
             with self.subTest(target=target):
                 self.assertEqual(validate_xbps_args((target,)), (target,))
+
+    def test_validate_xbps_args_treats_package_as_pkg_operation(self):
+        self.assertEqual(
+            validate_xbps_args(("obsidian",)), ("pkg", "obsidian")
+        )
+        self.assertEqual(
+            validate_xbps_args(("blocaled", "-q")),
+            ("pkg", "blocaled", "-q"),
+        )
 
     def test_run_uses_argument_list_without_shell(self):
         config = self.make_config()
@@ -104,10 +116,46 @@ class BackendTests(unittest.TestCase):
         command = mock_run.call_args.args[0]
         kwargs = mock_run.call_args.kwargs
         self.assertIsInstance(command, list)
-        self.assertEqual(command, [str(self.executable), *args])
+        hostdir = self.config_path.parent / "hostdir"
+        masterdir = self.config_path.parent / "masterdir-x86_64"
+        self.assertEqual(
+            command,
+            [
+                str(self.executable),
+                "-m",
+                str(masterdir),
+                "-H",
+                str(hostdir),
+                *args,
+            ],
+        )
+        self.assertTrue(hostdir.is_dir())
+        self.assertTrue(masterdir.is_dir())
         self.assertEqual(kwargs["cwd"], str(self.backend_dir))
         self.assertIs(kwargs["shell"], False)
         self.assertIs(kwargs["check"], False)
+
+    def test_runtime_paths_are_under_config_directory(self):
+        config = self.make_config()
+        hostdir, masterdir = runtime_paths(config)
+        self.assertEqual(hostdir, self.config_path.parent / "hostdir")
+        self.assertEqual(masterdir, self.config_path.parent / "masterdir-x86_64")
+
+    def test_find_built_package_returns_newest_exact_match(self):
+        config = self.make_config()
+        binpkgs = self.config_path.parent / "hostdir" / "binpkgs" / "dev"
+        binpkgs.mkdir(parents=True)
+        old = binpkgs / "obsidian-1.15.0_1.x86_64.xbps"
+        new = binpkgs / "obsidian-1.15.1_1.x86_64.xbps"
+        unrelated = binpkgs / "obsidian-helper-1.0_1.x86_64.xbps"
+        for path in (old, new, unrelated):
+            path.write_bytes(b"xbps")
+        os.utime(old, (1000, 1000))
+        os.utime(new, (2000, 2000))
+        os.utime(unrelated, (3000, 3000))
+
+        self.assertEqual(find_built_package(config, "obsidian"), new)
+        self.assertIsNone(find_built_package(config, "missing"))
 
     def test_run_returns_subprocess_exit_code(self):
         config = self.make_config()

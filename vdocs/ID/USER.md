@@ -11,7 +11,12 @@ Instalasi sistem memakai build style `python3-pep517` dan wajib root. Jalankan s
 ./setup
 ```
 
-Jika dijalankan sebagai user biasa, skrip meminta password melalui `sudo` lalu menjalankan ulang dirinya sebagai root. Skrip membangun wheel dengan `python3 -m build --no-isolation --wheel` dan memasangnya dengan `python3 -m installer --destdir / --no-compile-bytecode`.
+Kamu juga bisa memasang langsung dari GitHub tanpa clone repositori:
+```bash
+curl -fsSL https://raw.githubusercontent.com/gh0st4n/Let-X/main/setup.sh | sudo sh
+```
+
+Jika dijalankan sebagai user biasa, skrip meminta password melalui `sudo` lalu menjalankan ulang dirinya sebagai root. Skrip membangun wheel dengan `python3 -m build --no-isolation --wheel` dan memasangnya dengan `python3 -m installer --destdir / --no-compile-bytecode`. Skrip juga memasang backend statis `xbps-src` ke `/usr/share/letx/backend` dengan template inti `srcpkgs/xbps-triggers`, `srcpkgs/base-files`, dan `srcpkgs/base-chroot`. Saat pertama dipakai, Let-X menyiapkan salinan statis backend yang bisa ditulis di `~/.local/share/letx/backend`. Data runtime build (`hostdir/` dan `masterdir-<arch>/`) disimpan di `~/.config/letx/conf/`. Installer pipa mengunduh arsip sumber ke direktori sementara, mengekstraknya, lalu menjalankan installer Python yang sama.
 
 Kebutuhan:
 - Void Linux atau distribusi kompatibel dengan XBPS.
@@ -48,13 +53,17 @@ Berikut adalah referensi cepat untuk opsi yang tersedia:
 | `letx -Sy` / `letx --Sync` | Memperbarui metadata semua repositori aktif: JSON VUR, repodata binary resmi Void, dan repositori source eksternal. | ✅ Ya |
 | `letx -s <query>` / `letx --search <query>` | Mencari paket dari cache berdasarkan nama, deskripsi, atau kategori. Hasil menampilkan jenis dan asal paket. | ❌ Tidak (Pakai cache lokal) |
 | `letx -i <package>` / `letx --info <package>` | Menampilkan metadata detail dan dependensi untuk source template atau paket binary. | ⚠️ Hanya jika source template belum ada |
-| `letx -g <package>` / `letx --get <package>` | Mengunduh source template dan file pendukung ke config lokal. Paket binary tidak diunduh. | ✅ Ya |
+| `letx -g <package>` / `letx --get <package>` | Mengunduh source template dan file pendukung ke config lokal. Menampilkan repositori asal. Paket binary tidak diunduh. | ✅ Ya |
+| `letx -g <package> -r <repo>` / `letx --get <package> --repo <repo>` | Mengunduh dari repositori source tertentu (`vur` atau nama repositori eksternal). | ✅ Ya |
 | `letx -l [category\|repos]` / `letx --list [category\|repos]` | Menampilkan paket cache beserta jenis/asal, satu kategori VUR, atau repositori terkonfigurasi. | ❌ Tidak |
+| `letx -lr` / `letx --list-repo` | Menampilkan repositori terkonfigurasi. | ❌ Tidak |
+| `letx -dr <repo>` / `letx --add-repo <repo>` | Menambah repositori GitHub eksternal sebagai `URL` atau `NAME=URL`. | ❌ Tidak |
 | `letx -xs <operation> [args]` / `letx --xbps-src <operation> [args]` | Meneruskan operasi yang didukung ke backend `xbps-src` terkonfigurasi. | Tergantung operasi |
+| `letx -xs <package>` / `letx --xbps-src <package>` | Membangun paket dengan `xbps-src` (alias `-xs pkg <package>`). | Tergantung operasi |
 | `letx -v` / `letx --version` | Menampilkan versi Let-X. | ❌ Tidak |
 | `letx -h` / `letx --help` | Menampilkan bantuan. | ❌ Tidak |
 
-Subcommand lama `get`, `search`, `update`, dan `info` tetap diterima. `letx update` sama dengan `letx -Sy`; `letx update <package>` sama dengan `letx -g <package>`.
+Subcommand lama `get`, `search`, `update`, dan `info` sudah dihapus. Gunakan bentuk opsi.
 
 ## Penggunaan Detail
 
@@ -90,7 +99,11 @@ Mengunduh template build beserta seluruh file pendukungnya (seperti `files/`, `p
 letx -g discord
 ```
 **Apa yang terjadi?**
-Let-X menemukan source template berprioritas tertinggi di indeks cache. Template VUR diunduh ke `~/.config/letx/<category>/<package>/`; template repositori eksternal diunduh ke `~/.config/letx/add-pkgs/<repository>/<package>/`. Paket binary dari repositori resmi Void tidak diunduh oleh `-g`; gunakan `xbps-install` untuk itu.
+Let-X menemukan source template berprioritas tertinggi di indeks cache. Template VUR diunduh ke `~/.config/letx/<category>/<package>/`; template repositori eksternal diunduh ke `~/.config/letx/add-pkgs/<repository>/<package>/`. Pesan selesai menampilkan repositori asal. Gunakan `-r <repo>` untuk memilih repositori secara eksplisit:
+```bash
+letx -g obsidian -r osowoso
+```
+Paket binary dari repositori resmi Void tidak diunduh oleh `-g`; gunakan `xbps-install` untuk itu.
 
 > ⚠️ **Catatan tentang Batas API:** Karena perintah ini menggunakan GitHub API tanpa autentikasi untuk menelusuri folder, kamu dibatasi hingga **60 request per jam**. Jika kamu mencapai batas tersebut, tunggu beberapa saat sebelum mengunduh paket lagi.
 
@@ -100,13 +113,16 @@ Jika maintainer merilis revisi baru untuk paket yang sudah kamu miliki, kamu bis
 letx --get discord
 ```
 **Apa yang terjadi?**
-Alat ini melakukan tindakan yang sama seperti `letx -g discord`, yaitu mengunduh ulang folder dan menimpa file lama dengan versi terbaru dari repositori. Perintah lama `letx update discord` juga tetap berfungsi.
+Alat ini melakukan tindakan yang sama seperti `letx -g discord`, yaitu mengunduh ulang folder dan menimpa file lama dengan versi terbaru dari repositori.
 
 ### 6. Menampilkan Paket atau Repositori
 ```bash
 letx -l              # semua paket cache beserta jenis dan asal
 letx -l core         # paket source VUR dalam kategori 'core'
 letx -l repos        # repositori VUR, Void resmi, dan eksternal terkonfigurasi
+letx -lr             # menampilkan repositori terkonfigurasi
+letx -dr https://github.com/owner/repo  # menambah repositori eksternal
+letx -dr myrepo=https://github.com/owner/repo  # menambah dengan nama kustom
 ```
 
 ### 7. Meneruskan Operasi ke xbps-src
@@ -114,9 +130,10 @@ letx -l repos        # repositori VUR, Void resmi, dan eksternal terkonfigurasi
 letx -xs show mcpelauncher
 letx -xs chroot
 letx -xs pkg mcpelauncher
+letx -xs obsidian        # sama dengan: letx -xs pkg obsidian
 ```
 **Apa yang terjadi?**
-Let-X memvalidasi path backend dan executable, lalu menjalankan `xbps-src` menggunakan argument list dengan `shell=False`. Output backend diteruskan dan exit code nonzero dilaporkan. Build atau instalasi hanya berjalan ketika kamu memintanya secara eksplisit. Operasi yang didukung meliputi inspeksi paket (`show`, `show-*`), tahap source/build (`fetch`, `extract`, `patch`, `configure`, `build`, `check`, `install`, `pkg`), dan `chroot`; target pemeliharaan destruktif ditolak. Letakkan opsi `xbps-src` setelah operasi, misalnya `letx -xs pkg mcpelauncher -q`.
+Let-X memvalidasi path backend dan executable, lalu menjalankan `xbps-src` menggunakan argument list dengan `shell=False`. Output backend diteruskan dan exit code nonzero dilaporkan. Build atau instalasi hanya berjalan ketika kamu memintanya secara eksplisit. Operasi yang didukung meliputi inspeksi paket (`show`, `show-*`), tahap source/build (`fetch`, `extract`, `patch`, `configure`, `build`, `check`, `install`, `pkg`), dan `chroot`; target pemeliharaan destruktif ditolak. Letakkan opsi `xbps-src` setelah operasi, misalnya `letx -xs pkg mcpelauncher -q`. Jika argumen pertama adalah nama paket, Let-X memperlakukannya sebagai `pkg <package>`. Sebelum operasi build, template yang sudah diunduh lewat `-g` dimaterialisasikan otomatis ke `srcpkgs/<package>/` pada backend aktif. Di source checkout, `AUTO-DETECT` memakai `./letx/backend`. Di sistem terpasang, `AUTO-DETECT` memakai backend sistem `/usr/share/letx/backend` lalu menyalin file statis ke workspace tulis `~/.local/share/letx/backend`. `xbps-src` menerima `-m ~/.config/letx/conf/masterdir-<arch>` dan `-H ~/.config/letx/conf/hostdir`. Setelah `letx -xs pkg <pkgname>` berhasil, Let-X menampilkan path binary `.xbps` yang dihasilkan di bawah `~/.config/letx/conf/hostdir/binpkgs/`.
 
 ## Exit Code
 
@@ -130,14 +147,15 @@ Let-X memvalidasi path backend dan executable, lalu menjalankan `xbps-src` mengg
 
 ## Direktori Konfigurasi
 
-Let-X membaca `~/.config/letx/letx.conf` dalam format TOML. Perintah yang membutuhkan konfigurasi akan membuat file default jika belum ada. Let-X tidak menimpa file yang sudah ada.
+Let-X membaca `~/.config/letx/conf/letx.conf` dalam format TOML. Perintah yang membutuhkan konfigurasi akan membuat file default jika belum ada. Let-X tidak menimpa file yang sudah ada. Konfigurasi lama di `~/.config/letx/letx.conf` dipindahkan otomatis ke path baru bila konfigurasi baru belum ada.
 
 ```text
 ~/.config/letx/
-├── letx.conf            # Konfigurasi TOML
-├── conf/db/             # Database JSON lokal
-│   ├── packages.json
-│   └── ...
+├── conf/
+│   ├── letx.conf        # Konfigurasi TOML
+│   └── db/              # Database JSON lokal
+│       ├── packages.json
+│       └── ...
 ├── add-pkgs/            # Sumber paket eksternal
 ├── core/                # Paket terunduh untuk kategori 'core'
 ├── extra/               # Paket terunduh untuk kategori 'extra'
@@ -148,7 +166,7 @@ Let-X membaca `~/.config/letx/letx.conf` dalam format TOML. Perintah yang membut
 └── multilib/            # Paket terunduh untuk kategori 'multilib'
 ```
 
-Cache indeks repositori disimpan di `~/.cache/letx/repositories/` (`void_repo.json`, `vur.json`, `external-<name>.json`). Jika ada file di direktori lama `~/.config/letx/db/`, Let-X menyalinnya ke `~/.config/letx/conf/db/` tanpa menimpa file yang lebih baru dan tanpa menghapus direktori lama.
+Konfigurasi default berasal dari `DEFAULT_CONFIG_TEMPLATE` di `letx/src/config.py`. Cache indeks repositori disimpan di `~/.cache/letx/repositories/` (`void_repo.json`, `vur.json`, `external-<name>.json`). Jika ada file di direktori lama `~/.config/letx/db/`, Let-X menyalinnya ke `~/.config/letx/conf/db/` tanpa menimpa file yang lebih baru dan tanpa menghapus direktori lama.
 
 ### Sumber Repositori yang Didukung
 
@@ -158,7 +176,7 @@ Cache indeks repositori disimpan di `~/.cache/letx/repositories/` (`void_repo.js
 | VUR | `packages.json` dan file JSON terkonfigurasi lainnya; folder template di GitHub | Source template |
 | Repositori eksternal | Repositori GitHub dengan folder template `srcpkgs/` (`template` atau `.template`) | Source template |
 
-Prioritas pencarian memakai `[resolver] priority` (default: `void_repo`, `vur`, `external`). Repositori eksternal diurutkan menurut angka `priority`. Repositori eksternal harus memakai URL GitHub `https://github.com/<owner>/<repository>`. Alias paket berupa symlink di dalam `srcpkgs/` dilewati pada fase ini dan dilaporkan sebagai peringatan saat `-Sy`.
+Konfigurasi default mengaktifkan tiga repositori: `vur` (source), `void_repo` (binary), dan `osowoso` (external, prioritas 1). Prioritas pencarian memakai `[resolver] priority` (default: `void_repo`, `vur`, `external`). Repositori eksternal diurutkan menurut angka `priority`. Repositori eksternal harus memakai URL GitHub `https://github.com/<owner>/<repository>`. Alias paket berupa symlink di dalam `srcpkgs/` dilewati pada fase ini dan dilaporkan sebagai peringatan saat `-Sy`.
 
 ## Uninstalasi
 
@@ -167,6 +185,7 @@ Untuk menghapus Let-X dari sistemmu:
 ./setup.sh --uninstall
 ./setup --uninstall
 ```
+Uninstall menghapus paket Python terpasang dan `/usr/share/letx/backend`. Workspace build user di `~/.local/share/letx/backend` tetap disimpan.
 
 Jika kamu juga ingin menghapus database dan template yang sudah diunduh (`~/.config/letx`), gunakan:
 ```bash

@@ -2,6 +2,8 @@
 
 import json
 import os
+import platform
+import re
 import shutil
 import subprocess
 import tempfile
@@ -106,6 +108,7 @@ REQUIRED_BACKEND_COMPONENTS = (
     "common",
     "common/shlibs",
     "common/options.description",
+    "common/repo-keys",
     "common/scripts/parse-py-metadata.py",
     "common/xbps-src",
     "etc",
@@ -113,9 +116,12 @@ REQUIRED_BACKEND_COMPONENTS = (
     "etc/defaults.virtual",
     "etc/xbps.d",
     "srcpkgs",
+    "srcpkgs/base-chroot",
     "srcpkgs/base-files",
     "srcpkgs/xbps-triggers",
 )
+
+PACKAGE_TARGET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
 
 
 @dataclass(frozen=True)
@@ -271,13 +277,17 @@ def validate_xbps_args(args: Sequence[str]) -> tuple[str, ...]:
     target = items[0]
     if target.startswith("-"):
         raise UsageError(
-            f"first xbps-src argument must be an operation, not an option: {target!r}; "
+            f"first xbps-src argument must be an operation or package, not an option: {target!r}; "
             "place xbps-src options after the operation"
         )
     if target not in SUPPORTED_XBPS_TARGETS:
+        if PACKAGE_TARGET_RE.fullmatch(target):
+            # Shorthand: `letx -xs <package>` builds the package with xbps-src.
+            return ("pkg", *items)
         supported = ", ".join(sorted(SUPPORTED_XBPS_TARGETS))
         raise UsageError(
-            f"unsupported xbps-src operation '{target}'. Supported operations: {supported}"
+            f"unsupported xbps-src operation or package '{target}'. "
+            f"Supported operations: {supported}"
         )
     if target not in TARGETS_WITHOUT_ARGUMENTS and len(items) < 2:
         raise UsageError(
@@ -297,6 +307,59 @@ def is_inspection_operation(target: str) -> bool:
     return target in INSPECTION_TARGETS
 
 
+def runtime_paths(config: Config) -> tuple[Path, Path]:
+    """Return user runtime (hostdir, masterdir) paths under the config directory."""
+    config_path = getattr(config, "path", None)
+    if config_path is not None:
+        base = Path(config_path).expanduser().resolve(strict=False).parent
+    else:
+        base = Path.home() / ".config" / "letx" / "conf"
+    main = getattr(config, "main", None)
+    architecture = getattr(main, "architecture", None) or platform.machine()
+    return base / "hostdir", base / f"masterdir-{architecture}"
+
+
+def _binpkg_name(path: Path) -> str | None:
+    stem = path.name[:-5] if path.name.endswith(".xbps") else path.name
+    if "." in stem:
+        stem = stem.rsplit(".", 1)[0]
+    helper = shutil.which("xbps-uhelper")
+    if helper is not None:
+        try:
+            result = subprocess.run(
+                [helper, "getpkgname", stem],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError:
+            result = None
+        if result is not None and result.returncode == 0:
+            name = result.stdout.strip()
+            if name:
+                return name
+    match = re.match(r"^(.*)-[^-]+_\d+$", stem)
+    return match.group(1) if match else None
+
+
+def find_built_package(config: Config, package_name: str) -> Path | None:
+    """Return the newest built .xbps file for package_name under user hostdir."""
+    hostdir, _ = runtime_paths(config)
+    binpkgs = hostdir / "binpkgs"
+    if not binpkgs.is_dir():
+        return None
+    candidates: list[Path] = []
+    for path in binpkgs.rglob(f"{package_name}-*.xbps"):
+        if not path.is_file():
+            continue
+        if _binpkg_name(path) != package_name:
+            continue
+        candidates.append(path)
+    if not candidates:
+        return None
+    return max(candidates, key=lambda item: item.stat().st_mtime)
+
+
 def run_xbps_src(
     config: Config,
     args: Sequence[str],
@@ -312,8 +375,23 @@ def run_xbps_src(
     """Run xbps-src with an argument list and return its exit code."""
     arguments = validate_xbps_args(args)
     location = validate_backend(config)
+    hostdir, masterdir = runtime_paths(config)
+    try:
+        hostdir.mkdir(parents=True, exist_ok=True)
+        masterdir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise BackendError(
+            f"failed to create backend runtime directory: {exc}"
+        ) from exc
 
-    command = [str(location.executable), *arguments]
+    command = [
+        str(location.executable),
+        "-m",
+        str(masterdir),
+        "-H",
+        str(hostdir),
+        *arguments,
+    ]
     run = subprocess.run if runner is None else runner
 
     kwargs: dict[str, Any] = {
@@ -684,6 +762,7 @@ __all__ = [
     "BackendManager",
     "INSPECTION_TARGETS",
     "MaterializationResult",
+    "PACKAGE_TARGET_RE",
     "REQUIRED_BACKEND_COMPONENTS",
     "SUPPORTED_XBPS_TARGETS",
     "TARGETS_WITHOUT_ARGUMENTS",
@@ -691,6 +770,7 @@ __all__ = [
     "check_backend",
     "copy_template_to_backend",
     "execute_backend",
+    "find_built_package",
     "install_template",
     "is_build_operation",
     "is_inspection_operation",
@@ -704,6 +784,7 @@ __all__ = [
     "remove_materialized_template",
     "run_backend",
     "run_xbps_src",
+    "runtime_paths",
     "save_manifest",
     "stage_template",
     "validate_backend",

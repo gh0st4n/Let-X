@@ -1194,17 +1194,40 @@ class RepositoryManager:
             [record for record in self._records() if record.name == name]
         )
 
-    def find_source(self, name: str) -> PackageRecord | None:
-        for record in self.exact_matches(name):
-            if record.kind == KIND_SOURCE:
-                return record
-        return None
+    def _matching_records(
+        self, name: str, kind: str, repository: str | None = None
+    ) -> list[PackageRecord]:
+        if repository is None:
+            return [
+                record
+                for record in self.exact_matches(name)
+                if record.kind == kind
+            ]
+        matches = [
+            record
+            for record in self._records()
+            if record.name == name
+            and record.kind == kind
+            and (
+                record.repository == repository
+                or record.origin == repository
+                or record.origin_label == repository
+            )
+        ]
+        matches.sort(key=lambda item: (item.priority, item.repository))
+        return matches
 
-    def find_binary(self, name: str) -> PackageRecord | None:
-        for record in self.exact_matches(name):
-            if record.kind == KIND_BINARY:
-                return record
-        return None
+    def find_source(
+        self, name: str, repository: str | None = None
+    ) -> PackageRecord | None:
+        matches = self._matching_records(name, KIND_SOURCE, repository)
+        return matches[0] if matches else None
+
+    def find_binary(
+        self, name: str, repository: str | None = None
+    ) -> PackageRecord | None:
+        matches = self._matching_records(name, KIND_BINARY, repository)
+        return matches[0] if matches else None
 
     def list_packages(self, category: str | None = None) -> list[PackageRecord]:
         records = self._records()

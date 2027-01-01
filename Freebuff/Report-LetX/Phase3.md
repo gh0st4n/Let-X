@@ -278,3 +278,11 @@ Phase 3 is complete with the limitations above. Stop and wait for explicit appro
 - `bash -n setup.sh`: passed; Python syntax compile for `setup`: passed.
 - `./setup.sh --help` and `./setup --help`: exit 0.
 - The CLI contract from this phase is unchanged.
+
+## 9. Addendum (2027-01-01)
+
+- Legacy subcommands `get`, `search`, `update`, and `info` were removed; option-only CLI is enforced.
+- Added `-r/--repo` (only with `-g/--get`), `-dr/--add-repo`, and `-lr/--list-repo`.
+- `-xs <package>` now maps to `pkg <package>`; explicit operations remain accepted.
+- `-g` output now says "Getting" and shows the source repository.
+- `python3 -m unittest discover -s tests`: 114 tests passed; compile check and `--help`/`--version` smoke checks passed.

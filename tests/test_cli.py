@@ -48,10 +48,13 @@ class CliTests(unittest.TestCase):
                 self.assertIn("usage: letx", out)
                 for option in (
                     "--get",
+                    "--repo",
                     "--search",
                     "--Sync",
                     "--info",
                     "--list",
+                    "--add-repo",
+                    "--list-repo",
                     "--xbps-src",
                     "--version",
                 ):
@@ -88,8 +91,37 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertEqual(err, "")
                 get_package.assert_called_once_with("dinit")
+                self.assertIn("Getting package 'dinit'", out)
                 self.assertIn("dinit", out)
                 self.assertIn(str(downloaded.directory), out)
+
+    def test_get_with_repo_selects_repository_and_shows_source(self):
+        record = PackageRecord(
+            name="obsidian",
+            kind=KIND_SOURCE,
+            origin="external",
+            repository="osowoso",
+            priority=1,
+        )
+        downloaded = cmd.DownloadedPackage(
+            package={"name": "obsidian"},
+            directory=self.home / "add-pkgs" / "osowoso" / "obsidian",
+            record=record,
+        )
+        with (
+            patch("letx.src.cli.ensure_dirs"),
+            patch(
+                "letx.src.cli.cmd.get_package", return_value=downloaded
+            ) as get_package,
+        ):
+            code, out, err = self.run_command(
+                ["-g", "obsidian", "-r", "osowoso"]
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        get_package.assert_called_once_with("obsidian", repository="osowoso")
+        self.assertIn("from repository 'osowoso'", out)
+        self.assertIn("external", out)
 
     def test_search_short_and_long_dispatch(self):
         results = [
@@ -246,6 +278,8 @@ class CliTests(unittest.TestCase):
             (["--xbps-src", "show", "mcpelauncher"], ("show", "mcpelauncher")),
             (["-xs", "chroot"], ("chroot",)),
             (["-xs", "pkg", "mcpelauncher", "-q"], ("pkg", "mcpelauncher", "-q")),
+            (["-xs", "obsidian"], ("pkg", "obsidian")),
+            (["-xs", "blocaled"], ("pkg", "blocaled")),
         ]
         for argv, expected in cases:
             with self.subTest(argv=argv):
@@ -271,6 +305,20 @@ class CliTests(unittest.TestCase):
         self.assertEqual(err, "")
         forward.assert_called_once_with(("show", special))
 
+    def test_xbps_src_pkg_prints_built_binary_path(self):
+        binary = Path("/tmp/hostdir/binpkgs/dev/obsidian-1.15.1_1.x86_64.xbps")
+        with (
+            patch("letx.src.cli.cmd.forward_xbps_src", return_value=0),
+            patch("letx.src.cli.cmd.built_package", return_value=binary) as built,
+        ):
+            code, out, err = self.run_command(["-xs", "pkg", "obsidian"])
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        built.assert_called_once_with(("pkg", "obsidian"))
+        self.assertIn(
+            f"✔ Binary package 'obsidian' created at: {binary}", out
+        )
+
     def test_xbps_src_nonzero_exit_code_is_forwarded(self):
         with patch("letx.src.cli.cmd.forward_xbps_src", return_value=7):
             code, out, err = self.run_command(["-xs", "show", "foo"])
@@ -292,10 +340,12 @@ class CliTests(unittest.TestCase):
             ["unexpected"],
             ["-xs"],
             ["-xs", "show"],
-            ["-xs", "zap"],
+            ["-xs", "bad/name"],
             ["-xs", "-q", "show", "foo"],
             ["-xs", "show", ""],
             ["-xs", "show", "bad\x00arg"],
+            ["-r", "vur"],
+            ["-g", "dinit", "-r"],
         ]
         for argv in cases:
             with self.subTest(argv=argv):
@@ -310,6 +360,8 @@ class CliTests(unittest.TestCase):
             ["-l", "core", "--get", "foo"],
             ["-i", "foo", "-l"],
             ["-Sy", "-xs", "show", "foo"],
+            ["-lr", "-Sy"],
+            ["-dr", "https://github.com/a/b", "-g", "foo"],
         ]
         for argv in cases:
             with self.subTest(argv=argv):
@@ -494,73 +546,58 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 130)
         self.assertIn("Interrupted", err)
 
-    def test_legacy_subcommands_still_work(self):
-        downloaded = cmd.DownloadedPackage(
-            package={"name": "dinit"},
-            directory=self.home / "core" / "dinit",
-        )
-
-        with (
-            patch("letx.src.cli.ensure_dirs"),
-            patch(
-                "letx.src.cli.cmd.get_package", return_value=downloaded
-            ) as get_package,
+    def test_legacy_subcommands_are_rejected(self):
+        for argv in (
+            ["get", "dinit"],
+            ["search", "browser"],
+            ["update"],
+            ["update", "dinit"],
+            ["info", "calamares"],
         ):
-            code, out, err = self.run_command(["get", "dinit"])
-        self.assertEqual(code, 0)
-        get_package.assert_called_once_with("dinit")
+            with self.subTest(argv=argv):
+                code, out, err = self.run_command(argv)
+                self.assertEqual(code, 2)
+                self.assertIn("error", err.lower())
 
-        with (
-            patch("letx.src.cli.ensure_dirs"),
-            patch(
-                "letx.src.cli.cmd.search_packages", return_value=[]
-            ) as search_packages,
-        ):
-            code, out, err = self.run_command(["search", "browser"])
-        self.assertEqual(code, 0)
-        search_packages.assert_called_once_with("browser")
-
-        with (
-            patch("letx.src.cli.ensure_dirs"),
-            patch(
-                "letx.src.cli.cmd.sync_database",
-                return_value=("packages.json",),
-            ) as sync_database,
-        ):
-            code, out, err = self.run_command(["update"])
-        self.assertEqual(code, 0)
-        sync_database.assert_called_once_with()
-
-        with (
-            patch("letx.src.cli.ensure_dirs"),
-            patch(
-                "letx.src.cli.cmd.get_package", return_value=downloaded
-            ) as get_package,
-        ):
-            code, out, err = self.run_command(["update", "dinit"])
-        self.assertEqual(code, 0)
-        get_package.assert_called_once_with("dinit")
-
-        info = cmd.PackageInfo(
-            package={"name": "calamares"},
-            template={"revision": "3"},
-            template_path=self.home / "template",
-            downloaded=False,
+    def test_add_and_list_repositories(self):
+        added = cmd.RepositoryInfo(
+            name="newrepo",
+            kind="external",
+            enabled=True,
+            priority=2,
+            url="https://github.com/owner/newrepo",
         )
         with (
             patch("letx.src.cli.ensure_dirs"),
             patch(
-                "letx.src.cli.cmd.get_package_info", return_value=info
-            ) as get_info,
+                "letx.src.cli.cmd.add_repository", return_value=added
+            ) as add_repository,
         ):
-            code, out, err = self.run_command(["info", "calamares"])
+            code, out, err = self.run_command(
+                ["-dr", "https://github.com/owner/newrepo"]
+            )
         self.assertEqual(code, 0)
-        get_info.assert_called_once_with("calamares")
+        self.assertEqual(err, "")
+        add_repository.assert_called_once_with(
+            "https://github.com/owner/newrepo"
+        )
+        self.assertIn("Repository 'newrepo' added", out)
+        self.assertIn("priority 2", out)
 
-        with patch("letx.src.cli.ensure_dirs"):
-            code, out, err = self.run_command(["update", "one", "two"])
-        self.assertEqual(code, 2)
-        self.assertIn("legacy 'update'", err)
+        for flag in ("-lr", "--list-repo"):
+            with self.subTest(flag=flag):
+                with (
+                    patch("letx.src.cli.ensure_dirs"),
+                    patch(
+                        "letx.src.cli.cmd.list_repositories",
+                        return_value=[added],
+                    ) as list_repositories,
+                ):
+                    code, out, err = self.run_command([flag])
+                self.assertEqual(code, 0)
+                self.assertEqual(err, "")
+                list_repositories.assert_called_once_with()
+                self.assertIn("newrepo", out)
 
 
 if __name__ == "__main__":
